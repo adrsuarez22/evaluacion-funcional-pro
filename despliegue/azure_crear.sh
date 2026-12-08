@@ -4,19 +4,22 @@
 #   2. los ajustes de la app con las claves (se escriben acá, no se muestran ni quedan en el repo)
 #   3. una cuenta de almacenamiento con el contenedor «respaldos» (se borran solos a los 120 días) y su enlace de escritura
 #   4. el perfil de publicación para que GitHub publique solo en cada push
-# La base sigue en Supabase (Irlanda). Se corre una vez, en Azure Cloud Shell (Bash), con la cuenta de Velkis:
-#   bash despliegue/azure_crear.sh [nombre_app] [region]
+# La base sigue en Supabase (Irlanda). Se corre una vez, en Azure Cloud Shell (Bash). Va en la suscripción «Velkis» (aparte de
+# «Azure subscription 1», la de la plataforma de ARMD: factura y accesos separados; se puede mudar entera después):
+#   bash despliegue/azure_crear.sh [nombre_app] [region] [suscripcion]
 # Por defecto: nombre_app evaluacion-funcional-velkis, región spaincentral (Madrid). Si la región no tiene cupo para B1,
 # probar con westeurope.
 set -euo pipefail
 APP="${1:-evaluacion-funcional-velkis}"
 REGION="${2:-spaincentral}"
+SUSCRIPCION="${3:-Velkis}"
 GRUPO="rg-evaluacion-funcional"
 PLAN="plan-evaluacion-funcional"
 ST="stevalfunc$(echo "$APP" | md5sum | cut -c1-8)"   # nombre único y fijo para esta app (minúsculas y números)
 
+az account set --subscription "$SUSCRIPCION" || { echo "No existe la suscripción «$SUSCRIPCION»: creala en el portal (Suscripciones → Agregar)."; exit 1; }
 echo "== Suscripción: $(az account show --query name -o tsv) · región $REGION · app $APP"
-read -rp "¿Es la cuenta de Velkis (no la de ARMD)? (s/n) " OK; [ "$OK" = "s" ] || { echo "No se creó nada."; exit 1; }
+read -rp "¿Es la suscripción de Velkis (no «Azure subscription 1» de la plataforma)? (s/n) " OK; [ "$OK" = "s" ] || { echo "No se creó nada."; exit 1; }
 
 echo "== 1. Grupo, plan B1 y app"
 az group create -n "$GRUPO" -l "$REGION" -o none

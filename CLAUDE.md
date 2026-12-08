@@ -9,7 +9,8 @@ IMC, cintura y cadera, InBody, medicación, informes PDF y Excel, modo demo (`de
 
 ## Dónde corre (08/12/2026)
 - **Hoy**: Streamlit Community Cloud (se duerme sin uso) + Supabase gratis en eu-west-1 (se pausa a la semana sin uso).
-- **Pase a Azure (etapa 1, en curso)**: App Service B1 Linux en Spain Central, **cuenta de Azure de Velkis** (no la de ARMD),
+- **Pase a Azure (etapa 1, en curso)**: App Service B1 Linux en Spain Central, **suscripción «Velkis»** en la misma cuenta de Azure que la plataforma
+  (aparte de «Azure subscription 1»: factura con la tarjeta de Adrián, accesos separados, se puede mudar entera),
   siempre prendida. `despliegue/azure_crear.sh` lo crea desde Cloud Shell (grupo `rg-evaluacion-funcional`, plan B1, app,
   ajustes con las claves, almacenamiento de respaldos con borrado a los 120 días). `.github/workflows/publicar_azure.yml`
   publica en cada push a `main` (solo si existen la variable `AZURE_WEBAPP_NAME` y el secreto `AZURE_WEBAPP_PUBLISH_PROFILE`)

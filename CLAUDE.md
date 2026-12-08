@@ -19,6 +19,7 @@ IMC, cintura y cadera, InBody, medicación, informes PDF y Excel, modo demo (`de
 - Etapas siguientes: ingreso por usuario, controles al cargar, corrección de datos, mejoras visuales (ver la ficha en
   `docs/proyectos.md` de `armd-plataforma`).
 
+## Reglas
 - Tiene datos reales de pacientes en Supabase: nunca subirlos al repo ni mostrarlos; los secretos van en
   `.streamlit/secrets.toml` (ignorado por git): nunca leer ni mostrar sus valores.
 - Ampliaciones previstas: armado de dietas con lista del supermercado y plan de ejercicios según la capacidad funcional;

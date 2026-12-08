@@ -1,0 +1,50 @@
+# Publica la app en Azure App Service (cuenta de Velkis, región UE) en cada push a main.
+# No hace nada hasta que existan la variable AZURE_WEBAPP_NAME y el secreto AZURE_WEBAPP_PUBLISH_PROFILE
+# (los deja listos despliegue/azure_crear.sh). Streamlit Community Cloud sigue publicando como siempre.
+name: Publicar en Azure
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: publicar-azure
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    if: ${{ vars.AZURE_WEBAPP_NAME != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Armar el paquete (sin lo que no hace falta en el servidor)
+        run: |
+          mkdir -p ../paquete
+          tar --exclude=.git --exclude=.github --exclude=.devcontainer --exclude=despliegue \
+              --exclude=app_anterior_backup.py --exclude='*.md' -cf - . | tar -xf - -C ../paquete
+          ls ../paquete
+
+      - name: Publicar
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: ../paquete
+
+      - name: Controlar que la app responde
+        env:
+          APP: ${{ vars.AZURE_WEBAPP_NAME }}
+        run: |
+          # La primera vez instala las dependencias en el servidor: puede tardar varios minutos.
+          for i in $(seq 1 40); do
+            if curl -fsS --max-time 20 "https://$APP.azurewebsites.net/_stcore/health" | grep -q ok; then
+              echo "La app responde."; exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::La app no respondió en 10 minutos: mirar el registro en Azure (App Service → Secuencia de registro)."
+          exit 1

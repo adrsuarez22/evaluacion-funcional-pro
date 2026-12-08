@@ -1,3 +1,5 @@
+import os
+
 import streamlit as st
 import pandas as pd
 import altair as alt
@@ -155,6 +157,18 @@ st.set_page_config(
 # CONTROL DE ACCESO
 # =========================================================
 
+def secreto(nombre):
+    """Una clave de configuración: primero la variable de entorno (Azure App Service, ajustes de la app) y, si no
+    está, `.streamlit/secrets.toml` (Streamlit Community Cloud y la PC). Sin ninguna de las dos, None."""
+    valor = os.environ.get(nombre)
+    if valor:
+        return valor
+    try:
+        return st.secrets.get(nombre)
+    except Exception:  # sin secrets.toml, st.secrets falla al leerse
+        return None
+
+
 def verificar_acceso():
     if st.session_state.get("acceso_ok", False):
         return
@@ -164,8 +178,8 @@ def verificar_acceso():
     clave = st.text_input("Contraseña", type="password")
 
     if st.button("Ingresar"):
-        clave_app = st.secrets.get("APP_PASSWORD")
-        clave_demo = st.secrets.get("DEMO_PASSWORD")
+        clave_app = secreto("APP_PASSWORD")
+        clave_demo = secreto("DEMO_PASSWORD")
 
         if clave_app and clave == clave_app:
             st.session_state["acceso_ok"] = True
@@ -301,8 +315,11 @@ st.markdown("""
 # =========================================================
 # SUPABASE
 # =========================================================
-SUPABASE_URL = st.secrets["SUPABASE_URL"]
-SUPABASE_KEY = st.secrets["SUPABASE_KEY"]
+SUPABASE_URL = secreto("SUPABASE_URL")
+SUPABASE_KEY = secreto("SUPABASE_KEY")
+if not SUPABASE_URL or not SUPABASE_KEY:
+    st.error("Falta configurar la conexión a la base (SUPABASE_URL y SUPABASE_KEY).")
+    st.stop()
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 

@@ -1,0 +1,48 @@
+# Una vez por semana:
+#   1. una consulta a Supabase, para que el plan gratuito no pause el proyecto por falta de uso (se pausa a la semana);
+#   2. un respaldo de la base, cifrado con RESPALDO_CLAVE, al almacenamiento de Azure de Velkis (se borra a los 120 días).
+# No guarda ni muestra datos: la consulta se descarta y el respaldo sale cifrado. Sin los secretos, el paso se saltea.
+# Secretos (Settings → Secrets and variables → Actions): SUPABASE_URL, SUPABASE_KEY, SUPABASE_DB_URL, RESPALDO_CLAVE,
+# RESPALDO_SAS_URL. Abrir un respaldo: gpg -d respaldo_AAAAMMDD.dump.gpg > r.dump; pg_restore -l r.dump
+name: Semanal (aviso a Supabase y respaldo)
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"   # lunes 06:17 UTC (03:17 en Argentina)
+  workflow_dispatch:
+
+jobs:
+  semanal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      RESPALDO_CLAVE: ${{ secrets.RESPALDO_CLAVE }}
+      RESPALDO_SAS_URL: ${{ secrets.RESPALDO_SAS_URL }}
+    steps:
+      - name: Aviso a Supabase
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then echo "::warning::Faltan SUPABASE_URL o SUPABASE_KEY"; exit 0; fi
+          codigo=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 60 \
+            "$SUPABASE_URL/rest/v1/pacientes?select=id&limit=1" -H "apikey: $SUPABASE_KEY" -H "Authorization: Bearer $SUPABASE_KEY")
+          echo "Supabase respondió $codigo"
+          [ "$codigo" = "200" ] || { echo "::error::Supabase no respondió 200 (¿proyecto pausado?)"; exit 1; }
+
+      - name: Respaldo cifrado
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$RESPALDO_CLAVE" ] || [ -z "$RESPALDO_SAS_URL" ]; then
+            echo "::warning::Faltan secretos del respaldo: no se respaldó"; exit 0; fi
+          umask 077
+          docker run --rm -e PGURL="$SUPABASE_DB_URL" postgres:17 \
+            sh -c 'pg_dump --no-owner --no-privileges -n public -Fc "$PGURL"' > r.dump
+          [ -s r.dump ] || { echo "::error::El respaldo salió vacío"; exit 1; }
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$RESPALDO_CLAVE" --symmetric --cipher-algo AES256 \
+              -o r.dump.gpg r.dump
+          shred -u r.dump
+          nombre="respaldo_$(date -u +%Y%m%d).dump.gpg"
+          base="${RESPALDO_SAS_URL%%\?*}"; sas="${RESPALDO_SAS_URL#*\?}"
+          curl -fsS --max-time 300 -X PUT -H "x-ms-blob-type: BlockBlob" --data-binary @r.dump.gpg "$base/$nombre?$sas" -o /dev/null
+          echo "Respaldo subido: $nombre ($(stat -c %s r.dump.gpg) bytes, cifrado)"
+          shred -u r.dump.gpg

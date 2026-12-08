@@ -7,8 +7,8 @@
 # La base sigue en Supabase (Irlanda). Se corre una vez, en Azure Cloud Shell (Bash). Va en la suscripción «Velkis» (aparte de
 # «Azure subscription 1», la de la plataforma de ARMD: factura y accesos separados; se puede mudar entera después):
 #   bash despliegue/azure_crear.sh [nombre_app] [region] [suscripcion]
-# Por defecto: nombre_app evaluacion-funcional-velkis, región spaincentral (Madrid). Si la región no tiene cupo para B1,
-# probar con westeurope.
+# Por defecto: nombre_app evaluacion-funcional-velkis, región spaincentral (Madrid). Si la región no tiene cupo para B1
+# («No available instances»), usar northeurope (Irlanda, al lado de la base de Supabase) o westeurope.
 set -euo pipefail
 APP="${1:-evaluacion-funcional-velkis}"
 REGION="${2:-spaincentral}"
@@ -22,7 +22,8 @@ echo "== Suscripción: $(az account show --query name -o tsv) · región $REGION
 read -rp "¿Es la suscripción de Velkis (no «Azure subscription 1» de la plataforma)? (s/n) " OK; [ "$OK" = "s" ] || { echo "No se creó nada."; exit 1; }
 
 echo "== 1. Grupo, plan B1 y app"
-az group create -n "$GRUPO" -l "$REGION" -o none
+# El grupo puede existir de un intento anterior en otra región: se reusa (la región del grupo no limita la de los recursos).
+az group show -n "$GRUPO" -o none 2>/dev/null || az group create -n "$GRUPO" -l "$REGION" -o none
 az appservice plan create -g "$GRUPO" -n "$PLAN" -l "$REGION" --is-linux --sku B1 -o none
 az webapp create -g "$GRUPO" -p "$PLAN" -n "$APP" --runtime "PYTHON:3.12" -o none
 az webapp config set -g "$GRUPO" -n "$APP" --always-on true --web-sockets-enabled true --ftps-state Disabled \

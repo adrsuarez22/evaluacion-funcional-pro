@@ -40,7 +40,7 @@ jobs:
           docker run -d --name prueba -p 8080:80 -e SUPABASE_URL=https://ejemplo.supabase.co -e SUPABASE_KEY=x \
             -e APP_PASSWORD=x "$IMG"
           for i in $(seq 1 30); do
-            if curl -fsS --max-time 5 http://localhost:8080/_stcore/health | grep -q ok; then echo "La imagen arranca."; exit 0; fi
+            if [ "$(curl -sS --max-time 5 http://localhost:8080/_stcore/health || true)" = "ok" ]; then echo "La imagen arranca."; exit 0; fi
             sleep 2
           done
           docker logs prueba; echo "::error::La imagen no arrancó"; exit 1
@@ -62,12 +62,25 @@ jobs:
           az containerapp update -g "$GRUPO" -n "$APP" --image "$IMG" -o none
           echo "URL=https://$(az containerapp show -g "$GRUPO" -n "$APP" --query properties.configuration.ingress.fqdn -o tsv)" >> "$GITHUB_ENV"
 
-      - name: Controlar que la app responde
+      - name: Controlar que la versión nueva quedó andando
         if: ${{ vars.AZURE_CONTAINERAPP_NAME != '' }}
         run: |
+          # La versión nueva recibe el tráfico solo cuando arranca; si no arranca, queda la anterior (por eso se mira la
+          # imagen de la versión lista y la respuesta exacta «ok» de Streamlit, que la página de ejemplo no da).
           for i in $(seq 1 40); do
-            if curl -fsS --max-time 20 "$URL/_stcore/health" | grep -q ok; then echo "La app responde en $URL"; exit 0; fi
+            LISTA="$(az containerapp show -g "$GRUPO" -n "$APP" --query properties.latestReadyRevisionName -o tsv)"
+            ULTIMA="$(az containerapp show -g "$GRUPO" -n "$APP" --query properties.latestRevisionName -o tsv)"
+            IMG_LISTA="$(az containerapp revision show -g "$GRUPO" -n "$APP" --revision "$LISTA" --query 'properties.template.containers[0].image' -o tsv)"
+            SALUD="$(curl -sS --max-time 20 "$URL/_stcore/health" || true)"
+            if [ "$LISTA" = "$ULTIMA" ] && [ "$IMG_LISTA" = "$IMG" ] && [ "$SALUD" = "ok" ]; then
+              echo "La app responde en $URL con la versión $LISTA"; exit 0
+            fi
             sleep 15
           done
-          echo "::error::La app no respondió en 10 minutos: mirar Azure → Container App → Revisiones y Registros."
+          echo "Versiones de la app:"
+          az containerapp revision list -g "$GRUPO" -n "$APP" --all -o table \
+            --query "[].{version:name,activa:properties.active,salud:properties.healthState,estado:properties.runningState,creada:properties.provisioningState,imagen:properties.template.containers[0].image}"
+          echo "Últimos registros del sistema:"
+          az containerapp logs show -g "$GRUPO" -n "$APP" --type system --tail 40 2>/dev/null || true
+          echo "::error::La versión nueva no quedó andando en 10 minutos (arriba, el estado de cada versión y los registros)."
           exit 1

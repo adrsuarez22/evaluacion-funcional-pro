@@ -46,6 +46,13 @@ from calculos import (
     obtener_altura_referencia_caminata,
     calcular_resultado,
 )
+from validaciones import (
+    validar_paciente,
+    validar_peso,
+    validar_prueba,
+    validar_inbody,
+    validar_medicacion,
+)
 
 APP_DIR = Path(__file__).resolve().parent
 
@@ -302,6 +309,10 @@ h4 { font-size: 1.02rem !important; color: var(--ef-suave) !important; }
 [class*="st-key-tabla_historial_"] [data-testid="stMarkdownContainer"] p { margin: 0; }
 [class*="st-key-tabla_historial_"] .stButton > button { min-height: 2rem; padding: 0 0.55rem; border: 1px solid transparent; background: transparent; }
 [class*="st-key-tabla_historial_"] .stButton > button:hover { border-color: #e7b7ad; background: #fbeeea; }
+[class*="st-key-confirmar_borrar_"] .stButton > button { min-height: 2.3rem; padding: 0 1rem; border: 1px solid var(--ef-borde); background: #fff; }
+[class*="st-key-confirmar_borrar_"] .stButton > button[kind="primary"] { background: #b3412f; border-color: #b3412f; color: #fff; }
+[class*="st-key-confirmar_borrar_"] .stButton > button[kind="primary"]:hover { background: #963524; }
+[class*="st-key-confirmar_borrar_"] [data-testid="stHorizontalBlock"] { border-bottom: 0; padding: 0; }
 
 /* Gráficos y tablas de datos en tarjeta */
 [data-testid="stFullScreenFrame"]:has([data-testid="stVegaLiteChart"]) { background: #fff; border: 1px solid var(--ef-borde); border-radius: 14px; padding: 14px 16px 6px; }
@@ -327,7 +338,7 @@ h4 { font-size: 1.02rem !important; color: var(--ef-suave) !important; }
 
     [class*="st-key-tabla_historial_"] [data-testid="stHorizontalBlock"] {
         flex-wrap: nowrap;
-        min-width: 620px;
+        min-width: 700px;
         gap: 0.4rem;
     }
 
@@ -1231,8 +1242,9 @@ def registrar(accion, paciente_id=None, detalle=None):
         pass
 
 
-def auditado(accion):
-    """Después de guardar o borrar bien, lo anota en el registro con el paciente (si la función lo recibe)."""
+def auditado(accion, al_corregir=None):
+    """Después de guardar o borrar bien, lo anota en el registro con el paciente (si la función lo recibe). Si se
+    llamó con registro_id (corrección de un registro existente), anota al_corregir."""
     def envolver(func):
         parametros = list(inspect.signature(func).parameters)
 
@@ -1243,6 +1255,9 @@ def auditado(accion):
             if pid is None and parametros and parametros[0] == "paciente_id" and args:
                 pid = args[0]
             detalle = None
+            if al_corregir and kwargs.get("registro_id"):
+                registrar(al_corregir, pid, f"registro {kwargs['registro_id']}")
+                return resultado
             if pid is None:
                 detalle = kwargs.get("nombre") or kwargs.get("id_registro") or (args[0] if args else None)
                 detalle = f"registro {detalle}" if parametros and parametros[0] == "id_registro" else detalle
@@ -1252,14 +1267,152 @@ def auditado(accion):
     return envolver
 
 
+# =========================================================
+# CONTROLES AL CARGAR, CORRECCIÓN Y BORRADO CON CONFIRMACIÓN
+# =========================================================
+def puede_guardar(clave, control, valores):
+    """control = (errores, avisos) de validaciones.py. Con errores no se guarda. Con avisos, la primera vez se muestran
+    y se guarda recién si se toca Guardar de nuevo sin cambiar nada (valores = lo que se va a guardar)."""
+    errores, avisos = control
+    marca = f"_aviso_{clave}"
+    if errores:
+        st.session_state.pop(marca, None)
+        st.error("No se guardó:\n\n" + "\n".join(f"- {e}" for e in errores))
+        return False
+    if not avisos:
+        st.session_state.pop(marca, None)
+        return True
+    firma = repr(valores)
+    if st.session_state.get(marca) == firma:
+        st.session_state.pop(marca, None)
+        return True
+    st.session_state[marca] = firma
+    st.warning("Revisá antes de guardar:\n\n" + "\n".join(f"- {a}" for a in avisos)
+               + "\n\nSi está bien, tocá **Guardar** de nuevo.")
+    return False
+
+
+def cargar_para_corregir(tabla, paciente_id, registro_id, valores):
+    """El ✏️ de una fila: pone los valores del registro en el formulario (en la vuelta siguiente, antes de dibujarlo)."""
+    st.session_state[f"corrigiendo_{tabla}"] = (paciente_id, registro_id)
+    st.session_state[f"_cargar_{tabla}"] = valores
+    st.rerun()
+
+
+def registro_en_correccion(tabla, paciente_id, texto):
+    """Arriba del formulario: aplica los valores pendientes y, si se está corrigiendo, lo avisa con «Cancelar».
+    Devuelve el id del registro que se corrige o None (carga nueva)."""
+    for k, v in (st.session_state.pop(f"_cargar_{tabla}", None) or {}).items():
+        st.session_state[k] = v
+    actual = st.session_state.get(f"corrigiendo_{tabla}")
+    if not actual or actual[0] != paciente_id:
+        st.session_state.pop(f"corrigiendo_{tabla}", None)
+        return None
+    ca, cb = st.columns([4, 1], vertical_alignment="center")
+    ca.info(f"Corrigiendo {texto}. Al guardar se reemplaza ese registro.")
+    if cb.button("Cancelar corrección", key=f"cancelar_correccion_{tabla}", width="stretch"):
+        terminar_correccion(tabla)
+        st.rerun()
+    return actual[1]
+
+
+def terminar_correccion(tabla):
+    st.session_state.pop(f"corrigiendo_{tabla}", None)
+
+
+def _float0(v):
+    try:
+        v = float(v)
+        return 0.0 if pd.isna(v) else v
+    except (TypeError, ValueError):
+        return 0.0
+
+
+VIAS_MEDICACION = ["Oral", "Subcutánea", "Intravenosa", "Intramuscular", "Tópica", "Inhalatoria", "Otra"]
+ESTADOS_MEDICACION = ["Activa", "Modificada", "Suspendida"]
+
+
+def selector_medicacion_corregir(df_med, paciente_id):
+    """Debajo del historial de medicación (una tabla sin botones por fila): elegir un registro para corregir o borrar."""
+    filas = df_med.copy()
+    filas["_fecha"] = pd.to_datetime(filas["fecha_cambio"], errors="coerce")
+    filas = filas.sort_values("_fecha", ascending=False)
+
+    def txt(v):
+        return "" if v is None or (not isinstance(v, str) and pd.isna(v)) else str(v).strip()
+
+    opciones = {}
+    for _, r in filas.iterrows():
+        fecha = r["_fecha"].strftime("%d/%m/%Y") if pd.notna(r["_fecha"]) else "sin fecha"
+        dosis = _valor_txt(r.get("dosis"), 2) if pd.notna(r.get("dosis")) else ""
+        opciones[f"{fecha} · {txt(r.get('droga'))} {dosis} {txt(r.get('unidad'))} ({txt(r.get('estado'))})"] = r
+    m1, m2, m3 = st.columns([4, 1, 1], vertical_alignment="bottom")
+    elegido = m1.selectbox("Corregir o borrar un registro", list(opciones), key=f"med_elegido_{paciente_id}")
+    r = opciones[elegido]
+    if m2.button("✏️ Corregir", key=f"corregir_med_{paciente_id}", width="stretch"):
+        valores = {
+            f"med_droga_{paciente_id}": txt(r.get("droga")),
+            f"med_dosis_{paciente_id}": _float0(r.get("dosis")),
+            f"med_unidad_{paciente_id}": txt(r.get("unidad")),
+            f"med_frecuencia_{paciente_id}": txt(r.get("frecuencia")),
+            f"med_obs_{paciente_id}": txt(r.get("observaciones")),
+        }
+        if pd.notna(r["_fecha"]):
+            valores[f"med_fecha_{paciente_id}"] = r["_fecha"].date()
+        if txt(r.get("estado")) in ESTADOS_MEDICACION:
+            valores[f"med_estado_{paciente_id}"] = txt(r.get("estado"))
+        if txt(r.get("via_administracion")) in VIAS_MEDICACION:
+            valores[f"med_via_{paciente_id}"] = txt(r.get("via_administracion"))
+        cargar_para_corregir("medicacion", paciente_id, r["id"], valores)
+    boton_borrar(m3, f"med_{r['id']}", f"el registro de {elegido}", eliminar_medicacion, r["id"], etiqueta="🗑 Borrar")
+
+
+def peso_anterior(df_peso, fecha, excluir_id=None):
+    """(fecha, kg) del último peso anterior a `fecha` (sin el registro que se corrige), para avisar saltos grandes."""
+    if df_peso is None or df_peso.empty or "fecha" not in df_peso.columns:
+        return None
+    d = df_peso.copy()
+    d["fecha"] = pd.to_datetime(d["fecha"], errors="coerce").dt.date
+    d = d[d["fecha"].notna() & (d["fecha"] < fecha)]
+    if excluir_id is not None and "id" in d.columns:
+        d = d[d["id"] != excluir_id]
+    if d.empty:
+        return None
+    r = d.sort_values("fecha").iloc[-1]
+    return (r["fecha"], _float0(r.get("peso_kg")) or None)
+
+
+def boton_borrar(col, clave, descripcion, funcion, registro_id, etiqueta="🗑"):
+    """Borrar pide confirmación: el primer toque muestra «¿Borrar …?» con Sí / No."""
+    if col.button(etiqueta, key=f"btn_borrar_{clave}", help="Borrar"):
+        st.session_state["_borrar_pendiente"] = clave
+        st.rerun()
+    if st.session_state.get("_borrar_pendiente") != clave:
+        return
+    with st.container(border=True, key=f"confirmar_borrar_{clave}"):
+        st.warning(f"¿Borrar {descripcion}? No se puede deshacer.")
+        si, no, _ = st.columns([1, 1, 3])
+        if si.button("Sí, borrar", key=f"si_borrar_{clave}", type="primary", width="stretch"):
+            st.session_state.pop("_borrar_pendiente", None)
+            try:
+                funcion(registro_id)
+                st.rerun()
+            except Exception as e:
+                st.error(f"No se pudo borrar: {e}")
+        if no.button("No", key=f"no_borrar_{clave}", width="stretch"):
+            st.session_state.pop("_borrar_pendiente", None)
+            st.rerun()
+
+
 @bloquear_en_demo
-@auditado("Guardó una evaluación funcional")
-def guardar_evaluacion(paciente_id, paciente_nombre, sexo, edad, prueba, valor_medido, percentil, clasificacion):
+@auditado("Guardó una evaluación funcional", al_corregir="Corrigió una evaluación funcional")
+def guardar_evaluacion(paciente_id, paciente_nombre, sexo, edad, prueba, valor_medido, percentil, clasificacion,
+                       fecha=None, registro_id=None):
     if paciente_id is None:
         raise ValueError("No se encontró el id del paciente.")
 
     payload = {
-        "fecha": datetime.now().strftime("%Y-%m-%d"),
+        "fecha": str(fecha or date.today()),
         "paciente": str(paciente_nombre).strip(),
         "sexo": str(sexo).strip().lower(),
         "edad": int(edad),
@@ -1269,7 +1422,10 @@ def guardar_evaluacion(paciente_id, paciente_nombre, sexo, edad, prueba, valor_m
         "clasificacion": str(clasificacion).strip(),
         "paciente_id": int(paciente_id)
     }
-    resp = supabase.table("evaluaciones").insert(payload).execute()
+    if registro_id:
+        resp = supabase.table("evaluaciones").update(payload).eq("id", int(registro_id)).execute()
+    else:
+        resp = supabase.table("evaluaciones").insert(payload).execute()
     limpiar_cache()
     return resp
 
@@ -1351,8 +1507,8 @@ def eliminar_paciente(paciente_id):
 
 
 @bloquear_en_demo
-@auditado("Guardó peso")
-def guardar_peso(paciente_id, fecha_medicion, peso_kg, talla_m, cintura_cm=None, cadera_cm=None):
+@auditado("Guardó peso", al_corregir="Corrigió un registro de peso")
+def guardar_peso(paciente_id, fecha_medicion, peso_kg, talla_m, cintura_cm=None, cadera_cm=None, registro_id=None):
     if paciente_id is None:
         raise ValueError("No se encontró el id del paciente.")
 
@@ -1392,7 +1548,11 @@ def guardar_peso(paciente_id, fecha_medicion, peso_kg, talla_m, cintura_cm=None,
         "ica": float(ica) if ica is not None else None
     }
 
-    if existente.data:
+    if registro_id:
+        if any(int(r["id"]) != int(registro_id) for r in existente.data or []):
+            raise ValueError(f"Ya hay otro registro de peso el {fecha_medicion:%d/%m/%Y}: corregí ese o borralo.")
+        resp = supabase.table("seguimiento_peso").update(payload).eq("id", int(registro_id)).execute()
+    elif existente.data:
         id_existente = existente.data[0]["id"]
         resp = (
             supabase.table("seguimiento_peso")
@@ -1408,7 +1568,7 @@ def guardar_peso(paciente_id, fecha_medicion, peso_kg, talla_m, cintura_cm=None,
 
 
 @bloquear_en_demo
-@auditado("Guardó medicación")
+@auditado("Guardó medicación", al_corregir="Corrigió un registro de medicación")
 def guardar_medicacion(
     paciente_id,
     fecha_cambio,
@@ -1418,7 +1578,8 @@ def guardar_medicacion(
     frecuencia,
     via_administracion,
     estado,
-    observaciones
+    observaciones,
+    registro_id=None
 ):
     if paciente_id is None:
         raise ValueError("No se encontró el id del paciente.")
@@ -1438,13 +1599,16 @@ def guardar_medicacion(
         "observaciones": str(observaciones).strip() if observaciones else None
     }
 
-    resp = supabase.table("medicacion_evolucion").insert(payload).execute()
+    if registro_id:
+        resp = supabase.table("medicacion_evolucion").update(payload).eq("id", int(registro_id)).execute()
+    else:
+        resp = supabase.table("medicacion_evolucion").insert(payload).execute()
     limpiar_cache()
     return resp
 
 
 @bloquear_en_demo
-@auditado("Guardó composición corporal")
+@auditado("Guardó composición corporal", al_corregir="Corrigió un registro de composición corporal")
 def guardar_inbody(
     paciente_id,
     fecha_estudio,
@@ -1455,7 +1619,8 @@ def guardar_inbody(
     agua_corporal_pct,
     grasa_visceral,
     metabolismo_basal,
-    observaciones
+    observaciones,
+    registro_id=None
 ):
     if paciente_id is None:
         raise ValueError("No se encontró el id del paciente.")
@@ -1475,7 +1640,10 @@ def guardar_inbody(
         "observaciones": str(observaciones).strip() if observaciones else None
     }
 
-    resp = supabase.table("inbody_registros").insert(payload).execute()
+    if registro_id:
+        resp = supabase.table("inbody_registros").update(payload).eq("id", int(registro_id)).execute()
+    else:
+        resp = supabase.table("inbody_registros").insert(payload).execute()
     limpiar_cache()
     return resp
 
@@ -1500,6 +1668,14 @@ def eliminar_registro_peso(id_registro):
 @auditado("Borró un registro de composición corporal")
 def eliminar_registro_corporal(id_registro):
     resp = supabase.table("inbody_registros").delete().eq("id", id_registro).execute()
+    limpiar_cache()
+    return resp
+
+
+@bloquear_en_demo
+@auditado("Borró un registro de medicación")
+def eliminar_medicacion(id_registro):
+    resp = supabase.table("medicacion_evolucion").delete().eq("id", id_registro).execute()
     limpiar_cache()
     return resp
 
@@ -3171,9 +3347,8 @@ if st.session_state["mostrar_form_nuevo_paciente"]:
 
         with col_guardar_paciente:
             if st.button("Guardar paciente", key="btn_guardar_paciente", type="primary"):
-                if not nuevo_nombre.strip():
-                    st.warning("Ingresá el nombre del paciente.")
-                else:
+                if puede_guardar("alta_paciente", validar_paciente(nuevo_nombre, nueva_fecha_nacimiento, nueva_talla),
+                                 (nuevo_nombre, nuevo_sexo, nueva_fecha_nacimiento, nueva_talla)):
                     try:
                         resp_nuevo_paciente = guardar_paciente(
                             nombre=nuevo_nombre,
@@ -3267,22 +3442,25 @@ if st.session_state.get("mostrar_form_editar_paciente", False):
 
         with col_ed1:
             if st.button("Guardar cambios", key=f"btn_guardar_edicion_{paciente_id}", type="primary"):
-                try:
-                    actualizar_paciente(
-                        paciente_id=paciente_id,
-                        nombre=editar_nombre,
-                        sexo=editar_sexo,
-                        fecha_nacimiento=editar_fecha_nacimiento,
-                        talla_m=editar_talla
-                    )
-                    st.session_state["mostrar_form_editar_paciente"] = False
-                    st.session_state["paciente_nombre_pendiente"] = str(editar_nombre).strip().lower()
-                    st.session_state["paciente_id_seleccionado"] = paciente_id
-                    st.session_state["paciente_cargado_id"] = None
-                    st.success("Ficha del paciente actualizada correctamente.")
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"Error al actualizar paciente: {e}")
+                if puede_guardar(f"editar_paciente_{paciente_id}",
+                                 validar_paciente(editar_nombre, editar_fecha_nacimiento, editar_talla),
+                                 (editar_nombre, editar_sexo, editar_fecha_nacimiento, editar_talla)):
+                    try:
+                        actualizar_paciente(
+                            paciente_id=paciente_id,
+                            nombre=editar_nombre,
+                            sexo=editar_sexo,
+                            fecha_nacimiento=editar_fecha_nacimiento,
+                            talla_m=editar_talla
+                        )
+                        st.session_state["mostrar_form_editar_paciente"] = False
+                        st.session_state["paciente_nombre_pendiente"] = str(editar_nombre).strip().lower()
+                        st.session_state["paciente_id_seleccionado"] = paciente_id
+                        st.session_state["paciente_cargado_id"] = None
+                        st.success("Ficha del paciente actualizada correctamente.")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Error al actualizar paciente: {e}")
 
         with col_ed2:
             if st.button("Cancelar edición", key=f"btn_cancelar_edicion_{paciente_id}"):
@@ -3532,12 +3710,14 @@ with tab_peso:
             if ficha["talla_m"] is None or float(ficha["talla_m"]) <= 0:
                 st.warning("Este paciente no tiene una talla válida cargada en la tabla pacientes.")
             else:
+                peso_corrigiendo = registro_en_correccion("peso", paciente_id, "un registro de peso")
                 cp1, cp2, cp3, cp4 = st.columns(4)
 
                 with cp1:
+                    st.session_state.setdefault(f"fecha_peso_{paciente_id}", date.today())
                     fecha_peso = st.date_input(
                         "Fecha de peso",
-                        value=date.today(),
+                        max_value=date.today(),
                         format="DD/MM/YYYY",
                         key=f"fecha_peso_{paciente_id}"
                     )
@@ -3583,10 +3763,11 @@ with tab_peso:
                     ("Índice cintura-talla", _valor_txt(ica_calculado, 2), clasificacion_ica(ica_calculado)),
                 ]), unsafe_allow_html=True)
 
-                bp1, bp2, _bp3 = st.columns([1.2, 1.2, 3])
-
-                with bp1:
-                    if st.button("Guardar peso", key=f"btn_guardar_peso_{paciente_id}", type="primary"):
+                guardar_peso_click = st.button("Guardar peso", key=f"btn_guardar_peso_{paciente_id}", type="primary")
+                if guardar_peso_click:
+                    control = validar_peso(fecha_peso, peso_kg, ficha["talla_m"], cintura_cm, cadera_cm,
+                                           peso_anterior(df_peso_export, fecha_peso, peso_corrigiendo))
+                    if puede_guardar("peso", control, (fecha_peso, peso_kg, cintura_cm, cadera_cm, peso_corrigiendo)):
                         try:
                             guardar_peso(
                                 paciente_id=paciente_id,
@@ -3594,25 +3775,13 @@ with tab_peso:
                                 peso_kg=peso_kg,
                                 talla_m=ficha["talla_m"],
                                 cintura_cm=cintura_cm,
-                                cadera_cm=cadera_cm
+                                cadera_cm=cadera_cm,
+                                registro_id=peso_corrigiendo
                             )
-                            st.success("Peso guardado correctamente.")
+                            terminar_correccion("peso")
                             st.rerun()
                         except Exception as e:
                             st.error(f"Error al guardar peso: {e}")
-
-                with bp2:
-                    if st.button(
-                        "Borrar último peso",
-                        key=f"btn_borrar_ultimo_peso_{paciente_id}",
-                        disabled=ultimo_id_peso is None
-                    ):
-                        try:
-                            eliminar_registro_peso(ultimo_id_peso)
-                            st.success("Último registro de peso eliminado.")
-                            st.rerun()
-                        except Exception as e:
-                            st.error(f"Error al borrar último peso: {e}")
 
 
     st.markdown("#### Historial de peso / IMC")
@@ -3624,7 +3793,7 @@ with tab_peso:
         df_peso_hist = df_peso_hist.dropna(subset=["fecha"]).sort_values("fecha", ascending=False)
 
         with st.container(key="tabla_historial_peso"):
-            h1, h2, h3, h4, h5, h6, h7, h8 = st.columns([1.2, 0.9, 0.9, 0.9, 0.9, 0.8, 0.8, 0.5])
+            h1, h2, h3, h4, h5, h6, h7, h8, h9 = st.columns([1.2, 0.9, 0.9, 0.9, 0.9, 0.8, 0.8, 0.45, 0.45])
             h1.markdown("**Fecha**")
             h2.markdown("**Peso**")
             h3.markdown("**IMC**")
@@ -3635,7 +3804,7 @@ with tab_peso:
 
 
             for _, row in df_peso_hist.iterrows():
-                c1, c2, c3, c4, c5, c6, c7, c8 = st.columns([1.2, 0.9, 0.9, 0.9, 0.9, 0.8, 0.8, 0.5])
+                c1, c2, c3, c4, c5, c6, c7, c8, c9 = st.columns([1.2, 0.9, 0.9, 0.9, 0.9, 0.8, 0.8, 0.45, 0.45])
 
                 fecha_txt = row["fecha"].strftime("%d/%m/%Y") if pd.notna(row.get("fecha")) else ""
                 peso_txt = f"{float(row['peso_kg']):.1f}" if pd.notna(row.get("peso_kg")) else ""
@@ -3653,13 +3822,14 @@ with tab_peso:
                 c6.write(icc_txt)
                 c7.write(ica_txt)
 
-                if c8.button("🗑", key=f"del_peso_{row['id']}"):
-                    try:
-                        eliminar_registro_peso(row["id"])
-                        st.success("Registro de peso eliminado.")
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"Error al eliminar registro de peso: {e}")
+                if c8.button("✏️", key=f"corregir_peso_{row['id']}", help="Corregir"):
+                    cargar_para_corregir("peso", paciente_id, row["id"], {
+                        f"fecha_peso_{paciente_id}": row["fecha"].date(),
+                        f"peso_kg_{paciente_id}": _float0(row.get("peso_kg")),
+                        f"cintura_cm_{paciente_id}": _float0(row.get("cintura_cm")),
+                        f"cadera_cm_{paciente_id}": _float0(row.get("cadera_cm")),
+                    })
+                boton_borrar(c9, f"peso_{row['id']}", f"el peso del {fecha_txt}", eliminar_registro_peso, row["id"])
     else:
         st.info("Sin historial de peso / IMC.")
 
@@ -3723,12 +3893,22 @@ with tab_funcional:
         edad_real = calcular_edad_desde_fecha(paciente_actual.get("fecha_nacimiento")) if paciente_actual else 0
         talla_m_paciente = paciente_actual.get("talla_m") if paciente_actual else None
         altura_ref_caminata = obtener_altura_referencia_caminata(talla_m_paciente)
+        eval_corrigiendo = registro_en_correccion("evaluacion", paciente_id, "una evaluación funcional")
 
-        prueba = st.selectbox(
-            "Seleccionar prueba",
-            ["Caminata 6 minutos", "Prensión manual", "Levantarse de la silla"],
-            key="selector_prueba"
-        )
+        ce1, ce2 = st.columns([2, 1])
+        with ce1:
+            prueba = st.selectbox(
+                "Seleccionar prueba",
+                ["Caminata 6 minutos", "Prensión manual", "Levantarse de la silla"],
+                key="selector_prueba"
+            )
+        with ce2:
+            st.session_state.setdefault(f"eval_fecha_{paciente_id}", date.today())
+            fecha_eval = st.date_input("Fecha de la evaluación", max_value=date.today(), format="DD/MM/YYYY",
+                                       key=f"eval_fecha_{paciente_id}")
+        # Edad a la fecha de la evaluación (una evaluación vieja se compara con la tabla de la edad que tenía)
+        if paciente_actual:
+            edad_real = calcular_edad_desde_fecha(paciente_actual.get("fecha_nacimiento"), al=fecha_eval)
 
         st.write(f"**Sexo del paciente:** {sexo}")
         st.write(f"**Edad del paciente:** {edad_real} años")
@@ -3846,13 +4026,12 @@ with tab_funcional:
             st.info("Ingresá el valor logrado para calcular el percentil y la clasificación.")
 
         if st.button("Guardar evaluación", key="btn_guardar_evaluacion", type="primary"):
+            control = validar_prueba(prueba, valor_medido, fecha_eval)
             if not paciente_nombre:
                 st.warning("Seleccioná un paciente antes de guardar.")
-            elif valor_medido <= 0:
-                st.warning("Ingresá un valor logrado mayor a 0.")
-            elif percentil is None:
+            elif not control[0] and percentil is None:
                 st.warning(referencia_edad if referencia_edad not in ["-", None, ""] else "No se pudo calcular el percentil con las tablas validadas.")
-            else:
+            elif puede_guardar("evaluacion", control, (prueba, valor_medido, fecha_eval, eval_corrigiendo)):
                 try:
                     guardar_evaluacion(
                         paciente_id=paciente_id,
@@ -3862,9 +4041,11 @@ with tab_funcional:
                         prueba=prueba,
                         valor_medido=valor_medido,
                         percentil=percentil,
-                        clasificacion=clasificacion
+                        clasificacion=clasificacion,
+                        fecha=fecha_eval,
+                        registro_id=eval_corrigiendo
                     )
-                    st.success("Evaluación guardada correctamente.")
+                    terminar_correccion("evaluacion")
                     st.rerun()
                 except Exception as e:
                     st.error(f"Error al guardar: {e}")
@@ -3905,7 +4086,7 @@ with tab_funcional:
         df_historial_mostrar = df_historial_mostrar.sort_values(by="fecha", ascending=False)
 
         with st.container(key="tabla_historial_funcional"):
-            h1, h2, h3, h4, h5, h6 = st.columns([1, 2, 1, 1, 1, 0.5])
+            h1, h2, h3, h4, h5, h6, h7 = st.columns([1, 2, 1, 1, 1, 0.45, 0.45])
             h1.markdown("**Fecha**")
             h2.markdown("**Prueba**")
             h3.markdown("**Valor**")
@@ -3914,7 +4095,7 @@ with tab_funcional:
 
 
             for _, row in df_historial_mostrar.iterrows():
-                c1, c2, c3, c4, c5, c6 = st.columns([1, 2, 1, 1, 1, 0.5])
+                c1, c2, c3, c4, c5, c6, c7 = st.columns([1, 2, 1, 1, 1, 0.45, 0.45])
 
                 c1.write(_fecha_ar(row.get("fecha", "")))
                 c2.write(row.get("prueba", ""))
@@ -3922,13 +4103,16 @@ with tab_funcional:
                 c4.write(_valor_txt(row.get("percentil", "")))
                 c5.write(row.get("clasificacion", ""))
 
-                if c6.button("🗑", key=f"del_{row['id']}"):
-                    try:
-                        eliminar_evaluacion(row["id"])
-                        st.success("Evaluación eliminada.")
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"Error al eliminar: {e}")
+                prueba_fila = str(row.get("prueba", "")).strip()
+                if c6.button("✏️", key=f"corregir_eval_{row['id']}", help="Corregir"):
+                    clave_valor = {"Caminata 6 minutos": "valor_caminata", "Prensión manual": "valor_prension",
+                                   "Levantarse de la silla": "valor_silla"}.get(prueba_fila)
+                    valores = {f"eval_fecha_{paciente_id}": pd.to_datetime(row.get("fecha")).date()}
+                    if clave_valor:
+                        valores.update({"selector_prueba": prueba_fila, clave_valor: _float0(row.get("valor_medido"))})
+                    cargar_para_corregir("evaluacion", paciente_id, row["id"], valores)
+                boton_borrar(c7, f"eval_{row['id']}", f"la evaluación de {prueba_fila} del {_fecha_ar(row.get('fecha', ''))}",
+                             eliminar_evaluacion, row["id"])
 
         st.markdown("#### Evolución del percentil funcional")
 
@@ -4049,10 +4233,12 @@ with tab_corporal:
             st.warning("Para cargar composición corporal primero hay que tener una talla válida en el paciente.")
         else:
             sexo_corporal = str(ficha["sexo"]).strip().lower()
+            inbody_corrigiendo = registro_en_correccion("inbody", paciente_id, "un estudio de composición corporal")
 
             cc1, cc2, cc3, cc4 = st.columns(4)
             with cc1:
-                fecha_inbody = st.date_input("Fecha estudio", value=date.today(), format="DD/MM/YYYY", key=f"inbody_fecha_{paciente_id}")
+                st.session_state.setdefault(f"inbody_fecha_{paciente_id}", date.today())
+                fecha_inbody = st.date_input("Fecha estudio", max_value=date.today(), format="DD/MM/YYYY", key=f"inbody_fecha_{paciente_id}")
             with cc2:
                 peso_inbody = st.number_input("Peso (kg)", min_value=0.0, max_value=300.0, step=0.1, key=f"inbody_peso_{paciente_id}")
             with cc3:
@@ -4128,10 +4314,11 @@ with tab_corporal:
                 unsafe_allow_html=True
             )
 
-            bc1, bc2, _bc3 = st.columns([1.6, 1.4, 2])
-
-            with bc1:
-                if st.button("Guardar composición corporal", key=f"guardar_inbody_{paciente_id}", type="primary"):
+            if st.button("Guardar composición corporal", key=f"guardar_inbody_{paciente_id}", type="primary"):
+                control = validar_inbody(fecha_inbody, peso_inbody, grasa_pct, masa_muscular, agua_pct, grasa_visceral, metabolismo)
+                valores = (fecha_inbody, peso_inbody, grasa_pct, masa_muscular, agua_pct, grasa_visceral, metabolismo,
+                           observaciones_inbody, inbody_corrigiendo)
+                if puede_guardar("inbody", control, valores):
                     try:
                         guardar_inbody(
                             paciente_id=paciente_id,
@@ -4143,25 +4330,13 @@ with tab_corporal:
                             agua_corporal_pct=agua_pct,
                             grasa_visceral=grasa_visceral,
                             metabolismo_basal=metabolismo,
-                            observaciones=observaciones_inbody
+                            observaciones=observaciones_inbody,
+                            registro_id=inbody_corrigiendo
                         )
-                        st.success("Composición corporal guardada correctamente")
+                        terminar_correccion("inbody")
                         st.rerun()
                     except Exception as e:
                         st.error(f"Error al guardar composición corporal: {e}")
-
-            with bc2:
-                if st.button(
-                    "Borrar última composición",
-                    key=f"btn_borrar_ultimo_inbody_{paciente_id}",
-                    disabled=ultimo_id_inbody is None
-                ):
-                    try:
-                        eliminar_registro_corporal(ultimo_id_inbody)
-                        st.success("Último registro corporal eliminado.")
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"Error al borrar última composición: {e}")
 
     # =========================================================
     # MEDICACIÓN
@@ -4181,7 +4356,7 @@ with tab_corporal:
         df_inbody = df_inbody.dropna(subset=["fecha"]).sort_values("fecha", ascending=False)
 
         with st.container(key="tabla_historial_corporal"):
-            h1, h2, h3, h4, h5, h6, h7 = st.columns([1.2, 1, 0.8, 1, 1, 1.8, 0.5])
+            h1, h2, h3, h4, h5, h6, h7, h8 = st.columns([1.2, 1, 0.8, 1, 1, 1.8, 0.45, 0.45])
             h1.markdown("**Fecha**")
             h2.markdown("**Peso**")
             h3.markdown("**IMC**")
@@ -4191,7 +4366,7 @@ with tab_corporal:
 
 
             for _, row in df_inbody.iterrows():
-                c1, c2, c3, c4, c5, c6, c7 = st.columns([1.2, 1, 0.8, 1, 1, 1.8, 0.5])
+                c1, c2, c3, c4, c5, c6, c7, c8 = st.columns([1.2, 1, 0.8, 1, 1, 1.8, 0.45, 0.45])
 
                 fecha_txt = row["fecha"].strftime("%d/%m/%Y") if pd.notna(row.get("fecha")) else ""
                 peso_txt = f"{float(row['peso_kg']):.1f}" if pd.notna(row.get("peso_kg")) else ""
@@ -4207,26 +4382,34 @@ with tab_corporal:
                 c5.write(musculo_txt)
                 c6.write(diagnostico_txt)
 
-                if c7.button("🗑", key=f"del_inbody_{row['id']}"):
-                    try:
-                        eliminar_registro_corporal(row["id"])
-                        st.success("Registro corporal eliminado.")
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"Error al eliminar registro corporal: {e}")
+                if c7.button("✏️", key=f"corregir_inbody_{row['id']}", help="Corregir"):
+                    obs = row.get("observaciones")
+                    cargar_para_corregir("inbody", paciente_id, row["id"], {
+                        f"inbody_fecha_{paciente_id}": row["fecha"].date(),
+                        f"inbody_peso_{paciente_id}": _float0(row.get("peso_kg")),
+                        f"inbody_grasa_{paciente_id}": _float0(row.get("grasa_corporal_pct")),
+                        f"inbody_musculo_{paciente_id}": _float0(row.get("masa_muscular_kg")),
+                        f"inbody_agua_{paciente_id}": _float0(row.get("agua_corporal_pct")),
+                        f"inbody_visceral_{paciente_id}": _float0(row.get("grasa_visceral")),
+                        f"inbody_metabolismo_{paciente_id}": _float0(row.get("metabolismo_basal")),
+                        f"inbody_obs_{paciente_id}": "" if obs is None or pd.isna(obs) else str(obs),
+                    })
+                boton_borrar(c8, f"inbody_{row['id']}", f"el estudio del {fecha_txt}", eliminar_registro_corporal, row["id"])
     else:
         st.info("Sin historial corporal.")
 
 with tab_medicacion:
 
     with st.container(border=True, key="tarjeta_8"):
+        med_corrigiendo = registro_en_correccion("medicacion", paciente_id, "un registro de medicación")
         cm1, cm2, cm3 = st.columns(3)
         with cm1:
-            fecha_cambio = st.date_input("Fecha de cambio", value=date.today(), format="DD/MM/YYYY", key=f"med_fecha_{paciente_id}")
+            st.session_state.setdefault(f"med_fecha_{paciente_id}", date.today())
+            fecha_cambio = st.date_input("Fecha de cambio", format="DD/MM/YYYY", key=f"med_fecha_{paciente_id}")
         with cm2:
             droga = st.text_input("Droga", key=f"med_droga_{paciente_id}")
         with cm3:
-            estado_medicacion = st.selectbox("Estado", ["Activa", "Modificada", "Suspendida"], key=f"med_estado_{paciente_id}")
+            estado_medicacion = st.selectbox("Estado", ESTADOS_MEDICACION, key=f"med_estado_{paciente_id}")
 
         cm4, cm5, cm6, cm7 = st.columns(4)
         with cm4:
@@ -4238,7 +4421,7 @@ with tab_medicacion:
         with cm7:
             via_administracion = st.selectbox(
                 "Vía de administración",
-                ["Oral", "Subcutánea", "Intravenosa", "Intramuscular", "Tópica", "Inhalatoria", "Otra"],
+                VIAS_MEDICACION,
                 key=f"med_via_{paciente_id}"
             )
 
@@ -4248,7 +4431,10 @@ with tab_medicacion:
             height=80
         )
 
-        if st.button("Guardar medicación", key=f"btn_guardar_medicacion_{paciente_id}", type="primary"):
+        if st.button("Guardar medicación", key=f"btn_guardar_medicacion_{paciente_id}", type="primary") and puede_guardar(
+                "medicacion", validar_medicacion(fecha_cambio, droga, dosis, unidad),
+                (fecha_cambio, droga, dosis, unidad, frecuencia, via_administracion, estado_medicacion,
+                 observaciones_medicacion, med_corrigiendo)):
             try:
                 guardar_medicacion(
                     paciente_id=paciente_id,
@@ -4259,9 +4445,10 @@ with tab_medicacion:
                     frecuencia=frecuencia,
                     via_administracion=via_administracion,
                     estado=estado_medicacion,
-                    observaciones=observaciones_medicacion
+                    observaciones=observaciones_medicacion,
+                    registro_id=med_corrigiendo
                 )
-                st.success("Medicación guardada correctamente.")
+                terminar_correccion("medicacion")
                 st.rerun()
             except Exception as e:
                 st.error(f"Error al guardar medicación: {e}")
@@ -4304,6 +4491,8 @@ with tab_medicacion:
                     "observaciones": st.column_config.TextColumn("Observaciones", width="large"),
                 }
             )
+            if "id" in df_medicacion_export.columns:
+                selector_medicacion_corregir(df_medicacion_export, paciente_id)
         else:
             st.info("Sin historial de medicación.")
 

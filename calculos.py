@@ -15,7 +15,8 @@ def normalizar_sexo(valor):
     return str(valor).strip()
 
 
-def calcular_edad_desde_fecha(fecha_nacimiento):
+def calcular_edad_desde_fecha(fecha_nacimiento, al=None):
+    """Edad en años cumplidos hoy, o en la fecha `al` (por ejemplo, la de una evaluación)."""
     if not fecha_nacimiento:
         return 0
 
@@ -25,7 +26,7 @@ def calcular_edad_desde_fecha(fecha_nacimiento):
             return 0
 
         fecha_nac = fecha_dt.date()
-        hoy = date.today()
+        hoy = al or date.today()
 
         return (
             hoy.year

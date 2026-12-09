@@ -3,67 +3,16 @@
 Corre: python pruebas/prueba_ingreso.py  (con streamlit y supabase instalados). Recorre clave equivocada, alta del
 código del celular, código equivocado, ingreso, ficha, registro de accesos, segunda entrada, demo y renovación del token.
 """
-import base64, json, os, sys, time, types
+import os, sys, time
 os.environ.update(SUPABASE_URL="https://ejemplo.supabase.co", SUPABASE_KEY="clave-publica", INGRESO_USUARIOS="1",
                   APP_PASSWORD="no-se-usa", DEMO_PASSWORD="demo123", CODIGO_CELULAR="1")
 import pathlib
-import supabase as sb
 APP = pathlib.Path(__file__).resolve().parent.parent / "app.py"
 from streamlit.testing.v1 import AppTest
 
-def jwt(exp, aal="aal2"):
-    f = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")
-    return f({"alg": "none"}) + "." + f({"exp": exp, "aal": aal, "sub": "u1"}) + ".x"
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from supabase_simulado import ESTADO, jwt  # noqa: E402
 
-ESTADO = {"factor_verificado": False, "insertados": [], "auth_tokens": [], "refrescos": 0}
-O = lambda **k: types.SimpleNamespace(**k)
-PACIENTES = [{"id": 1, "nombre": "Paciente Prueba", "sexo": "mujer", "fecha_nacimiento": "1970-05-01", "talla_m": 1.6}]
-
-class Consulta:
-    def __init__(s, tabla): s.tabla, s.op, s.fila = tabla, "select", None
-    def select(s, *a, **k): return s
-    def eq(s, *a, **k): return s
-    def order(s, *a, **k): return s
-    def ilike(s, *a, **k): return s
-    def limit(s, *a, **k): return s
-    def insert(s, fila): s.op, s.fila = "insert", fila; return s
-    def delete(s): s.op = "delete"; return s
-    def execute(s):
-        if s.op == "insert":
-            ESTADO["insertados"].append((s.tabla, s.fila)); return O(data=[dict(s.fila, id=99)])
-        return O(data=PACIENTES if s.tabla == "pacientes" else [])
-
-class MFA:
-    def list_factors(s):
-        f = O(id="f1", factor_type="totp", status="verified")
-        return O(totp=[f] if ESTADO["factor_verificado"] else [], all=[f] if ESTADO["factor_verificado"] else [])
-    def enroll(s, p): return O(id="f1", totp=O(qr_code="data:image/svg+xml;utf-8,<svg xmlns='http://www.w3.org/2000/svg'/>", secret="SECRETO"))
-    def unenroll(s, p): pass
-    def challenge_and_verify(s, p):
-        if p["code"] != "123456": raise Exception("código inválido")
-        ESTADO["factor_verificado"] = True
-
-class Auth:
-    def __init__(s): s.mfa = MFA(); s.logueado = False
-    def sign_in_with_password(s, c):
-        if c["password"] == "clave-rota": raise Exception("Invalid API key")
-        if c["password"] != "clave-buena": raise Exception("Invalid login credentials")
-        s.logueado = True
-    def get_session(s): return O(access_token=jwt(int(time.time()) + 3600), refresh_token="r1", user=O(id="u1", email="profesional@ejemplo.com"))
-    def refresh_session(s, r): ESTADO["refrescos"] += 1; return O(session=s.get_session())
-    def sign_out(s, *a): pass
-    def update_user(s, d):
-        if not s.logueado: raise Exception("sin sesión")
-        ESTADO["clave_nueva"] = d["password"]
-
-class Postgrest:
-    def auth(s, token): ESTADO["auth_tokens"].append(token)
-
-class Cliente:
-    def __init__(s, *a, **k): s.auth, s.postgrest = Auth(), Postgrest()
-    def table(s, t): return Consulta(t)
-
-sb.create_client = lambda *a, **k: Cliente()
 
 at = AppTest.from_file(str(APP), default_timeout=90).run()
 assert not at.exception, at.exception

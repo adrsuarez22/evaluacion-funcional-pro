@@ -49,6 +49,19 @@ IMC, cintura y cadera, InBody, medicación, informes PDF y Excel, modo demo (`de
   intento), la nueva (mínimo 10) dos veces y usa `auth.update_user`; queda en el registro. Usuarios nuevos: Supabase →
   Authentication → Users → Add user → Create new user con «Auto Confirm User»; cada uno ve solo sus pacientes.
 
+## Datos confiables (09/12/2026)
+- `calculos.py`: cálculos clínicos sin Streamlit (tablas normativas de caminata, prensión y silla, percentiles, IMC, ICC, ICA,
+  composición corporal, edad, también a una fecha dada). `validaciones.py`: controles al cargar; cada función devuelve
+  (errores, avisos): los errores no guardan, los avisos (valor poco habitual, salto de más del 10 % del peso en un mes) piden
+  tocar Guardar de nuevo sin cambiar nada (`puede_guardar` en `app.py`).
+- Corregir: ✏️ en cada fila de peso, pruebas y composición corporal, y «Corregir o borrar un registro» debajo de la medicación;
+  carga el registro en el formulario y Guardar lo reemplaza (`registro_id`; queda «Corrigió …» en el registro de accesos). Borrar
+  pide confirmación (`boton_borrar`). Las evaluaciones tienen fecha (antes, siempre hoy) y usan la edad a esa fecha.
+- La imagen corre con hora argentina (`TZ` en el `Dockerfile`; antes, UTC: después de las 21 h «hoy» era mañana).
+- Pruebas (corren en cada publicación, antes de armar la imagen): `prueba_calculos.py` (793 controles: las tablas son iguales a
+  los CSV de las fuentes), `prueba_validaciones.py`, `prueba_carga.py` (pantalla con Supabase simulado) y `prueba_ingreso.py`;
+  el Supabase simulado está en `pruebas/supabase_simulado.py`.
+
 ## Reglas
 - Tiene datos reales de pacientes en Supabase: nunca subirlos al repo ni mostrarlos; los secretos van en
   `.streamlit/secrets.toml` (ignorado por git): nunca leer ni mostrar sus valores.

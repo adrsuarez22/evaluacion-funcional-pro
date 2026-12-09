@@ -1,6 +1,9 @@
 import base64
+import hmac
 import html
 import os
+import threading
+import time
 
 import streamlit as st
 import pandas as pd
@@ -340,9 +343,68 @@ def secreto(nombre):
         return None
 
 
+# Seguridad del ingreso (09/12/2026):
+#  - 5 contraseñas equivocadas desde la misma conexión = 15 minutos sin poder probar (el contador es del servidor, no de la
+#    pestaña: abrir otra pestaña no lo reinicia). Corre una sola réplica, así que alcanza con tenerlo en memoria.
+#  - La sesión se cierra sola después de 30 minutos sin usar la app (se vuelve a pedir la contraseña).
+INTENTOS_MAX = 5
+BLOQUEO_MIN = 15
+INACTIVIDAD_MIN = float(os.environ.get("INACTIVIDAD_MIN", "30"))  # se puede cambiar para probar
+
+
+@st.cache_resource
+def _intentos_fallidos():
+    """{origen: [momentos de los intentos fallidos]} compartido por todas las sesiones del servidor."""
+    return {"lock": threading.Lock(), "por_origen": {}}
+
+
+def _origen_conexion():
+    try:
+        reenviado = st.context.headers.get("X-Forwarded-For", "")
+        if reenviado:
+            return reenviado.split(",")[0].strip()
+        return st.context.ip_address or "local"
+    except Exception:
+        return "local"
+
+
+def _minutos_bloqueado(origen):
+    reg = _intentos_fallidos()
+    ahora = time.time()
+    with reg["lock"]:
+        recientes = [t for t in reg["por_origen"].get(origen, []) if ahora - t < BLOQUEO_MIN * 60]
+        reg["por_origen"][origen] = recientes
+        if len(recientes) >= INTENTOS_MAX:
+            return max(1, int((BLOQUEO_MIN * 60 - (ahora - recientes[-INTENTOS_MAX])) // 60) + 1)
+    return 0
+
+
+def _anotar_fallo(origen):
+    reg = _intentos_fallidos()
+    with reg["lock"]:
+        reg["por_origen"].setdefault(origen, []).append(time.time())
+        return len(reg["por_origen"][origen])
+
+
+def _limpiar_fallos(origen):
+    reg = _intentos_fallidos()
+    with reg["lock"]:
+        reg["por_origen"].pop(origen, None)
+
+
+def _clave_correcta(ingresada, esperada):
+    return bool(esperada) and hmac.compare_digest(str(ingresada).encode(), str(esperada).encode())
+
+
 def verificar_acceso():
     if st.session_state.get("acceso_ok", False):
-        return
+        ultima = st.session_state.get("ultima_actividad", time.time())
+        if time.time() - ultima > INACTIVIDAD_MIN * 60:
+            st.session_state.clear()
+            st.session_state["aviso_inactividad"] = True
+        else:
+            st.session_state["ultima_actividad"] = time.time()
+            return
 
     _, centro, _ = st.columns([1, 1.3, 1])
     with centro:
@@ -351,25 +413,41 @@ def verificar_acceso():
             <div class="n">Método Dra. Petratti</div><div class="s">Evaluación funcional</div></div>''',
             unsafe_allow_html=True
         )
+        if st.session_state.pop("aviso_inactividad", False):
+            st.info(f"La sesión se cerró después de {INACTIVIDAD_MIN:g} minutos sin uso. Volvé a ingresar.")
         with st.form("form_acceso", border=True):
             clave = st.text_input("Contraseña", type="password")
             entrar = st.form_submit_button("Ingresar", type="primary", width="stretch")
 
     if entrar:
-        clave_app = secreto("APP_PASSWORD")
-        clave_demo = secreto("DEMO_PASSWORD")
+        origen = _origen_conexion()
+        bloqueo = _minutos_bloqueado(origen)
+        if bloqueo:
+            with centro:
+                st.error(f"Demasiados intentos equivocados. Probá de nuevo en {bloqueo} minutos.")
+            st.stop()
 
-        if clave_app and clave == clave_app:
+        if _clave_correcta(clave, secreto("APP_PASSWORD")):
+            _limpiar_fallos(origen)
             st.session_state["acceso_ok"] = True
             st.session_state["modo_demo"] = False
+            st.session_state["ultima_actividad"] = time.time()
             st.rerun()
-        elif clave_demo and clave == clave_demo:
+        elif _clave_correcta(clave, secreto("DEMO_PASSWORD")):
+            _limpiar_fallos(origen)
             st.session_state["acceso_ok"] = True
             st.session_state["modo_demo"] = True
+            st.session_state["ultima_actividad"] = time.time()
             st.rerun()
         else:
+            fallos = _anotar_fallo(origen)
+            time.sleep(1)  # frena a quien prueba claves en serie
             with centro:
-                st.error("Contraseña incorrecta")
+                if fallos >= INTENTOS_MAX:
+                    st.error(f"Demasiados intentos equivocados. Probá de nuevo en {BLOQUEO_MIN} minutos.")
+                else:
+                    restan = INTENTOS_MAX - fallos
+                    st.error(f"Contraseña incorrecta. Te queda{'n' if restan > 1 else ''} {restan} intento{'s' if restan > 1 else ''}.")
 
     st.stop()
 

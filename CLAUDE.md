@@ -24,6 +24,13 @@ IMC, cintura y cadera, InBody, medicación, informes PDF y Excel, modo demo (`de
 - Etapas siguientes: ingreso por usuario, controles al cargar, corrección de datos, mejoras visuales (ver la ficha en
   `docs/proyectos.md` de `armd-plataforma`).
 
+## Seguridad del ingreso (09/12/2026)
+- Una contraseña compartida (`APP_PASSWORD`; `DEMO_PASSWORD` entra en modo demo, solo lectura), comparada con `hmac.compare_digest`.
+- 5 equivocadas desde la misma conexión (IP de `X-Forwarded-For`) = 15 minutos bloqueado; el contador es del servidor
+  (`st.cache_resource`), no de la pestaña. Alcanza porque corre una sola réplica.
+- La sesión se cierra a los 30 minutos sin uso (`INACTIVIDAD_MIN`, variable de entorno solo para probar).
+- Etapa 2 (pendiente): usuario propio con Supabase Auth y código del celular, RLS en la base y registro de accesos.
+
 ## Reglas
 - Tiene datos reales de pacientes en Supabase: nunca subirlos al repo ni mostrarlos; los secretos van en
   `.streamlit/secrets.toml` (ignorado por git): nunca leer ni mostrar sus valores.

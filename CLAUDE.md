@@ -7,6 +7,20 @@ IMC, cintura y cadera, InBody, medicación, informes PDF y Excel, modo demo (`de
 
 **Mapa de todos los proyectos**: antes de trabajar, adjuntá `adrsuarez22/armd-plataforma` y leé `docs/proyectos.md` (plataforma, server, Wapp, Pagos, reclutamiento y Postulantes, contable, app de evaluación funcional, agente, sociedad y negocio: todos relacionados). Las sesiones no ven otras conversaciones: **sin que Adrián lo pida**, cada vez que se decide algo, se termina una tarea o queda algo pendiente, actualizá la ficha del proyecto en ese archivo en el mismo trabajo, y agregá ahí un proyecto o una conversación nueva.
 
+## Cómo está armado el código (09/12/2026)
+| Archivo | Qué tiene |
+|---|---|
+| `app.py` | Las pantallas (lo que se ve), ~1.600 líneas |
+| `comun.py` | Configuración (`secreto`), cliente de Supabase de la vuelta (`usar_cliente` / `cliente()`), hora de quien usa la app, modo demo, usuario actual |
+| `estilo.py` | CSS e ícono |
+| `ingreso.py` | Ingreso (contraseña compartida o usuario de Supabase), bloqueo por intentos, inactividad, cambiar contraseña |
+| `base_datos.py` | Lecturas (con caché por usuario) y escrituras en Supabase, demo, registro de accesos (`@auditado`) |
+| `informes.py` | PDF del paciente, Excel general con hoja Resumen, informe integrado |
+| `componentes.py` | Piezas de pantalla: `puede_guardar`, ✏️ corregir, 🗑 con confirmación, tarjetas |
+| `calculos.py` / `validaciones.py` | Cálculos clínicos y controles al cargar (sin Streamlit) |
+- **Regla**: el cliente de Supabase con el token de quien entró se toma con `cliente()` (va por hilo). Nunca una variable
+  global en un módulo importado: los módulos se comparten entre todas las sesiones y mezclaría usuarios.
+
 ## Dónde corre (09/12/2026)
 - **Hoy (09/12/2026)**: andando en Azure Container Apps (https://evaluacion-funcional-velkis.jollysmoke-a5779055.northeurope.azurecontainerapps.io)
   con la base de siempre en Supabase gratis (eu-west-1). Streamlit Community Cloud queda unos días de reserva y después se apaga.
@@ -61,7 +75,7 @@ IMC, cintura y cadera, InBody, medicación, informes PDF y Excel, modo demo (`de
   Cristina atiende en España y en Argentina); fechas por defecto, tope de fecha, controles, PDF y Excel. Si el navegador no la
   manda, la del servidor: la imagen corre con hora argentina (`TZ` en el `Dockerfile`; antes, UTC).
 - Pruebas (corren en cada publicación, antes de armar la imagen): `prueba_calculos.py` (793 controles: las tablas son iguales a
-  los CSV de las fuentes), `prueba_validaciones.py`, `prueba_carga.py` (pantalla con Supabase simulado) y `prueba_ingreso.py`;
+  los CSV de las fuentes), `prueba_validaciones.py`, `prueba_carga.py` (pantalla con Supabase simulado, PDF y Excel) y `prueba_ingreso.py` (19 controles);
   el Supabase simulado está en `pruebas/supabase_simulado.py`.
 
 ## Reglas

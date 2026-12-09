@@ -107,5 +107,11 @@ at.button(key=f"btn_borrar_med_{id_med}").click(); at.run()
 at.button(key=f"si_borrar_med_{id_med}").click(); at.run()
 control(not DB["medicacion_evolucion"], "borra la medicación con confirmación")
 
+# --- Informe PDF y Excel de todos los pacientes (leen de la base por base_datos.py) ---
+at.button(key="btn_preparar_pdf_1").click(); at.run()
+at.button(key="btn_preparar_excel").click(); at.run()
+descargas = [d.label for d in at.get("download_button")]
+control("⬇ Descargar PDF" in descargas and "⬇ Descargar Excel" in descargas, f"arma PDF y Excel: {descargas}")
+
 control(not at.exception, f"sin excepciones al final: {at.exception}")
 print(f"OK: {CONTROLES} controles")

@@ -4,7 +4,6 @@
 .streamlit/secrets.toml
 despliegue/*
 !despliegue/icono_iphone.py
-app_anterior_backup.py
 *.md
 __pycache__
 *.pyc

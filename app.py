@@ -414,6 +414,9 @@ def _clave_correcta(ingresada, esperada):
 SUPABASE_URL = secreto("SUPABASE_URL")
 SUPABASE_KEY = secreto("SUPABASE_KEY")
 INGRESO_USUARIOS = (secreto("INGRESO_USUARIOS") or "0").strip() == "1"
+# Código del celular (TOTP): apagado por pedido de Adrián (09/12/2026: «Cristina que no use autenticador»). Con
+# CODIGO_CELULAR=1 se pide a todos; la base igual se lo exige a quien ya lo tenga activado (regla de la Parte 2 del SQL).
+PEDIR_CODIGO_CELULAR = (secreto("CODIGO_CELULAR") or "0").strip() == "1"
 
 
 def _nuevo_cliente():
@@ -505,6 +508,8 @@ def _ingreso_usuarios(centro, origen):
             _limpiar_fallos(origen)
             st.session_state["_cli_ingreso"] = cli
             factores = cli.auth.mfa.list_factors()
+            if not factores.totp and not PEDIR_CODIGO_CELULAR:
+                _terminar_ingreso(cli)
             if factores.totp:
                 st.session_state["ingreso_factor"] = factores.totp[0].id
                 st.session_state["ingreso_paso"] = "codigo"

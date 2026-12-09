@@ -4,7 +4,7 @@
 --   Parte 0: diagnóstico (solo lee la estructura). Pasar el resultado antes de seguir.
 --   Parte 1: preparación. Agrega el dueño de cada paciente y la tabla del registro. No cambia lo que ve la app.
 --   Parte 2: reglas de acceso. Se corre DESPUÉS de publicar la app con INGRESO_USUARIOS=1 y de que Cristina haya
---            entrado con su usuario y el código del celular. Desde ahí, cada profesional ve solo sus pacientes y la
+--            entrado con su usuario (el código del celular se exige solo a quien lo tenga activado). Desde ahí, cada profesional ve solo sus pacientes y la
 --            clave de la app sola ya no lee nada.
 --   Parte 3: vuelta atrás de emergencia (apaga las reglas).
 -- =====================================================================================================================
@@ -69,8 +69,16 @@ create policy "registro propio: ver" on public.registro_accesos for select to au
 alter table public.pacientes enable row level security;
 drop policy if exists "pacientes del profesional" on public.pacientes;
 create policy "pacientes del profesional" on public.pacientes for all to authenticated
-  using (profesional_id = (select auth.uid()) and (select auth.jwt() ->> 'aal') = 'aal2')
-  with check (profesional_id = (select auth.uid()) and (select auth.jwt() ->> 'aal') = 'aal2');
+  using (profesional_id = (select auth.uid()))
+  with check (profesional_id = (select auth.uid()));
+
+-- Quien activó el código del celular tiene que haber entrado con el código (regla de Supabase para MFA, «restrictiva»:
+-- se suma a las demás). A quien no lo activó no se le pide.
+drop policy if exists "codigo del celular si lo activo" on public.pacientes;
+create policy "codigo del celular si lo activo" on public.pacientes as restrictive for all to authenticated
+  using (array[(select auth.jwt() ->> 'aal')] <@ (
+    select case when count(id) > 0 then array['aal2'] else array['aal1', 'aal2'] end
+    from auth.mfa_factors where (select auth.uid()) = user_id and status = 'verified'));
 
 do $$
 declare t text;
@@ -80,9 +88,9 @@ begin
     execute format('drop policy if exists "datos de pacientes propios" on public.%I', t);
     execute format($f$
       create policy "datos de pacientes propios" on public.%I for all to authenticated
-        using ((select auth.jwt() ->> 'aal') = 'aal2' and exists (
+        using (exists (
                select 1 from public.pacientes p where p.id = paciente_id and p.profesional_id = (select auth.uid())))
-        with check ((select auth.jwt() ->> 'aal') = 'aal2' and exists (
+        with check (exists (
                select 1 from public.pacientes p where p.id = paciente_id and p.profesional_id = (select auth.uid())))
     $f$, t);
   end loop;

@@ -5,7 +5,7 @@ código del celular, código equivocado, ingreso, ficha, registro de accesos, se
 """
 import base64, json, os, sys, time, types
 os.environ.update(SUPABASE_URL="https://ejemplo.supabase.co", SUPABASE_KEY="clave-publica", INGRESO_USUARIOS="1",
-                  APP_PASSWORD="no-se-usa", DEMO_PASSWORD="demo123")
+                  APP_PASSWORD="no-se-usa", DEMO_PASSWORD="demo123", CODIGO_CELULAR="1")
 import pathlib
 import supabase as sb
 APP = pathlib.Path(__file__).resolve().parent.parent / "app.py"
@@ -101,3 +101,13 @@ print("demo:", any("Modo demo" in w.value for w in at3.warning), "excepciones:",
 at2.session_state["auth"] = dict(at2.session_state["auth"], access=jwt(int(time.time()) - 10))
 antes = ESTADO["refrescos"]; at2.run()
 print("renovó el token:", ESTADO["refrescos"] == antes + 1, "sigue adentro:", any("Paciente Prueba" in m.value for m in at2.markdown))
+
+# sin código del celular (como entra Cristina): correo y contraseña y adentro
+os.environ["CODIGO_CELULAR"] = "0"; ESTADO["factor_verificado"] = False; ESTADO["insertados"].clear()
+at4 = AppTest.from_file(str(APP), default_timeout=90).run()
+ti = {t.label: t for t in at4.text_input}
+ti["Correo"].input("profesional@ejemplo.com"); ti["Contraseña"].input("clave-buena")
+[b for b in at4.button if b.label == "Ingresar"][0].click(); at4.run()
+print("sin código: adentro directo:", any("Paciente Prueba" in m.value for m in at4.markdown),
+      "sin QR:", not any("Activá el código" in m.value for m in at4.markdown), "excepciones:", len(at4.exception),
+      "registro:", [f["accion"] for t, f in ESTADO["insertados"] if t == "registro_accesos"])

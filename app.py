@@ -213,9 +213,13 @@ h4 { font-size: 1.02rem !important; color: var(--ef-suave) !important; }
 [data-baseweb="input"], [data-baseweb="select"] > div, [data-baseweb="textarea"] { border-radius: 10px !important; }
 
 /* Solapas */
-[data-testid="stTabs"] [role="tablist"] { gap: 6px; border-bottom: 1px solid var(--ef-borde); }
-[data-testid="stTabs"] [role="tab"] { padding: 10px 14px; font-weight: 600; }
-[data-testid="stTabs"] [role="tab"] p { font-size: 15px; }
+[data-testid="stTabs"] [role="tablist"] { gap: 8px; border-bottom: 2px solid var(--ef-borde); }
+[data-testid="stTabs"] [role="tab"] { padding: 12px 16px; }
+[data-testid="stTabs"] [role="tab"] p { font-size: 17px; font-weight: 700; color: var(--ef-suave); }
+[data-testid="stTabs"] [role="tab"][aria-selected="true"] p { color: var(--ef-primario); }
+[data-testid="stTabs"] [role="tab"]:hover p { color: var(--ef-primario-osc); }
+[data-baseweb="tab-highlight"] { height: 3px; background-color: var(--ef-primario); }
+@media (max-width: 640px) { [data-testid="stTabs"] [role="tab"] p { font-size: 15px; } }
 
 /* Encabezado con la marca */
 .ef-banda {

@@ -8,8 +8,9 @@ IMC, cintura y cadera, InBody, medicación, informes PDF y Excel, modo demo (`de
 **Mapa de todos los proyectos**: antes de trabajar, adjuntá `adrsuarez22/armd-plataforma` y leé `docs/proyectos.md` (plataforma, server, Wapp, Pagos, reclutamiento y Postulantes, contable, app de evaluación funcional, agente, sociedad y negocio: todos relacionados). Las sesiones no ven otras conversaciones: **sin que Adrián lo pida**, cada vez que se decide algo, se termina una tarea o queda algo pendiente, actualizá la ficha del proyecto en ese archivo en el mismo trabajo, y agregá ahí un proyecto o una conversación nueva.
 
 ## Dónde corre (09/12/2026)
-- **Hoy**: Streamlit Community Cloud (se duerme sin uso) + Supabase gratis en eu-west-1 (se pausa a la semana sin uso).
-- **Pase a Azure (etapa 1, en curso)**: **Azure Container Apps** en la suscripción **«Velkis»**, **North Europe** (Irlanda, al
+- **Hoy (09/12/2026)**: andando en Azure Container Apps (https://evaluacion-funcional-velkis.jollysmoke-a5779055.northeurope.azurecontainerapps.io)
+  con la base de siempre en Supabase gratis (eu-west-1). Streamlit Community Cloud queda unos días de reserva y después se apaga.
+- **Pase a Azure (etapa 1)**: **Azure Container Apps** en la suscripción **«Velkis»**, **North Europe** (Irlanda, al
   lado de la base), grupo `rg-evaluacion-funcional`. Primero era App Service B1, pero la suscripción nueva tiene cupo 0 de B1 y
   soporte cerró el pedido sin aprobarlo (08/12/2026); Container Apps no usa ese cupo. 1 réplica siempre prendida (0,5 vCPU,
   1 GB, no se pausa) + registro de imágenes ACR Basic: estimado USD 20 a 40 por mes. `Dockerfile` (puerto 80) +

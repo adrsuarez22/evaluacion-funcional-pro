@@ -12,6 +12,7 @@ import streamlit as st
 import pandas as pd
 import altair as alt
 from datetime import datetime, date
+from zoneinfo import ZoneInfo
 from supabase import create_client, Client
 from supabase.lib.client_options import SyncClientOptions
 from io import BytesIO
@@ -55,6 +56,22 @@ from validaciones import (
 )
 
 APP_DIR = Path(__file__).resolve().parent
+
+
+def ahora_usuario():
+    """Fecha y hora de donde está quien usa la app (zona horaria de su navegador: Cristina atiende en España y en
+    Argentina). Si no se sabe, la del servidor (hora argentina, TZ del Dockerfile)."""
+    try:
+        zona = st.context.timezone
+        if zona:
+            return datetime.now(ZoneInfo(zona)).replace(tzinfo=None)
+    except Exception:
+        pass
+    return datetime.now()
+
+
+def hoy_usuario():
+    return ahora_usuario().date()
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
@@ -1412,7 +1429,7 @@ def guardar_evaluacion(paciente_id, paciente_nombre, sexo, edad, prueba, valor_m
         raise ValueError("No se encontró el id del paciente.")
 
     payload = {
-        "fecha": str(fecha or date.today()),
+        "fecha": str(fecha or hoy_usuario()),
         "paciente": str(paciente_nombre).strip(),
         "sexo": str(sexo).strip().lower(),
         "edad": int(edad),
@@ -2388,7 +2405,7 @@ def _hoja_resumen(workbook, filas):
         return (n / d) if d else 0
 
     ws.cell(row=1, column=1, value="Resumen estadístico · Método Dra. Petratti").font = titulo
-    ws.cell(row=2, column=1, value=f"Generado el {datetime.now():%d/%m/%Y %H:%M} · {total} pacientes").font = Font(color="5A6F6D")
+    ws.cell(row=2, column=1, value=f"Generado el {ahora_usuario():%d/%m/%Y %H:%M} · {total} pacientes").font = Font(color="5A6F6D")
     fila[0] = 3
 
     con_med = int((df["droga"] != "Sin medicación").sum())
@@ -2756,7 +2773,7 @@ def generar_pdf_paciente(ficha, df_peso, df_inbody, df_eval, df_medicacion):
     story.append(Paragraph(f"<b>Paciente:</b> {_texto_seguro(ficha.get('nombre'))}", styles["Caja"]))
     story.append(Paragraph(f"<b>Sexo:</b> {_texto_seguro(ficha.get('sexo'))}", styles["Caja"]))
     story.append(Paragraph(f"<b>Talla:</b> {_texto_seguro(ficha.get('talla_m'))} m", styles["Caja"]))
-    story.append(Paragraph(f"<b>Fecha del reporte:</b> {datetime.now().strftime('%Y-%m-%d %H:%M')}", styles["Caja"]))
+    story.append(Paragraph(f"<b>Fecha del reporte:</b> {ahora_usuario().strftime('%Y-%m-%d %H:%M')}", styles["Caja"]))
     story.append(Spacer(1, 0.25 * cm))
 
     df_peso_pdf = _df_para_pdf(df_peso)
@@ -3330,7 +3347,7 @@ if st.session_state["mostrar_form_nuevo_paciente"]:
             "Fecha de nacimiento",
             value=st.session_state.get("nueva_fecha_nacimiento_alta", date(1970, 1, 1)),
             min_value=date(1920, 1, 1),
-            max_value=date.today(),
+            max_value=hoy_usuario(),
             format="DD/MM/YYYY",
             key="nueva_fecha_nacimiento_alta"
         )
@@ -3347,7 +3364,7 @@ if st.session_state["mostrar_form_nuevo_paciente"]:
 
         with col_guardar_paciente:
             if st.button("Guardar paciente", key="btn_guardar_paciente", type="primary"):
-                if puede_guardar("alta_paciente", validar_paciente(nuevo_nombre, nueva_fecha_nacimiento, nueva_talla),
+                if puede_guardar("alta_paciente", validar_paciente(nuevo_nombre, nueva_fecha_nacimiento, nueva_talla, hoy_usuario()),
                                  (nuevo_nombre, nuevo_sexo, nueva_fecha_nacimiento, nueva_talla)):
                     try:
                         resp_nuevo_paciente = guardar_paciente(
@@ -3419,7 +3436,7 @@ if st.session_state.get("mostrar_form_editar_paciente", False):
             "Fecha de nacimiento",
             value=fecha_nac_default,
             min_value=date(1920, 1, 1),
-            max_value=date.today(),
+            max_value=hoy_usuario(),
             format="DD/MM/YYYY",
             key=f"editar_fecha_nacimiento_{paciente_id}"
         )
@@ -3443,7 +3460,7 @@ if st.session_state.get("mostrar_form_editar_paciente", False):
         with col_ed1:
             if st.button("Guardar cambios", key=f"btn_guardar_edicion_{paciente_id}", type="primary"):
                 if puede_guardar(f"editar_paciente_{paciente_id}",
-                                 validar_paciente(editar_nombre, editar_fecha_nacimiento, editar_talla),
+                                 validar_paciente(editar_nombre, editar_fecha_nacimiento, editar_talla, hoy_usuario()),
                                  (editar_nombre, editar_sexo, editar_fecha_nacimiento, editar_talla)):
                     try:
                         actualizar_paciente(
@@ -3714,10 +3731,10 @@ with tab_peso:
                 cp1, cp2, cp3, cp4 = st.columns(4)
 
                 with cp1:
-                    st.session_state.setdefault(f"fecha_peso_{paciente_id}", date.today())
+                    st.session_state.setdefault(f"fecha_peso_{paciente_id}", hoy_usuario())
                     fecha_peso = st.date_input(
                         "Fecha de peso",
-                        max_value=date.today(),
+                        max_value=hoy_usuario(),
                         format="DD/MM/YYYY",
                         key=f"fecha_peso_{paciente_id}"
                     )
@@ -3766,7 +3783,7 @@ with tab_peso:
                 guardar_peso_click = st.button("Guardar peso", key=f"btn_guardar_peso_{paciente_id}", type="primary")
                 if guardar_peso_click:
                     control = validar_peso(fecha_peso, peso_kg, ficha["talla_m"], cintura_cm, cadera_cm,
-                                           peso_anterior(df_peso_export, fecha_peso, peso_corrigiendo))
+                                           peso_anterior(df_peso_export, fecha_peso, peso_corrigiendo), hoy_usuario())
                     if puede_guardar("peso", control, (fecha_peso, peso_kg, cintura_cm, cadera_cm, peso_corrigiendo)):
                         try:
                             guardar_peso(
@@ -3903,8 +3920,8 @@ with tab_funcional:
                 key="selector_prueba"
             )
         with ce2:
-            st.session_state.setdefault(f"eval_fecha_{paciente_id}", date.today())
-            fecha_eval = st.date_input("Fecha de la evaluación", max_value=date.today(), format="DD/MM/YYYY",
+            st.session_state.setdefault(f"eval_fecha_{paciente_id}", hoy_usuario())
+            fecha_eval = st.date_input("Fecha de la evaluación", max_value=hoy_usuario(), format="DD/MM/YYYY",
                                        key=f"eval_fecha_{paciente_id}")
         # Edad a la fecha de la evaluación (una evaluación vieja se compara con la tabla de la edad que tenía)
         if paciente_actual:
@@ -4026,7 +4043,7 @@ with tab_funcional:
             st.info("Ingresá el valor logrado para calcular el percentil y la clasificación.")
 
         if st.button("Guardar evaluación", key="btn_guardar_evaluacion", type="primary"):
-            control = validar_prueba(prueba, valor_medido, fecha_eval)
+            control = validar_prueba(prueba, valor_medido, fecha_eval, hoy_usuario())
             if not paciente_nombre:
                 st.warning("Seleccioná un paciente antes de guardar.")
             elif not control[0] and percentil is None:
@@ -4237,8 +4254,8 @@ with tab_corporal:
 
             cc1, cc2, cc3, cc4 = st.columns(4)
             with cc1:
-                st.session_state.setdefault(f"inbody_fecha_{paciente_id}", date.today())
-                fecha_inbody = st.date_input("Fecha estudio", max_value=date.today(), format="DD/MM/YYYY", key=f"inbody_fecha_{paciente_id}")
+                st.session_state.setdefault(f"inbody_fecha_{paciente_id}", hoy_usuario())
+                fecha_inbody = st.date_input("Fecha estudio", max_value=hoy_usuario(), format="DD/MM/YYYY", key=f"inbody_fecha_{paciente_id}")
             with cc2:
                 peso_inbody = st.number_input("Peso (kg)", min_value=0.0, max_value=300.0, step=0.1, key=f"inbody_peso_{paciente_id}")
             with cc3:
@@ -4315,7 +4332,8 @@ with tab_corporal:
             )
 
             if st.button("Guardar composición corporal", key=f"guardar_inbody_{paciente_id}", type="primary"):
-                control = validar_inbody(fecha_inbody, peso_inbody, grasa_pct, masa_muscular, agua_pct, grasa_visceral, metabolismo)
+                control = validar_inbody(fecha_inbody, peso_inbody, grasa_pct, masa_muscular, agua_pct, grasa_visceral, metabolismo,
+                                         hoy_usuario())
                 valores = (fecha_inbody, peso_inbody, grasa_pct, masa_muscular, agua_pct, grasa_visceral, metabolismo,
                            observaciones_inbody, inbody_corrigiendo)
                 if puede_guardar("inbody", control, valores):
@@ -4404,7 +4422,7 @@ with tab_medicacion:
         med_corrigiendo = registro_en_correccion("medicacion", paciente_id, "un registro de medicación")
         cm1, cm2, cm3 = st.columns(3)
         with cm1:
-            st.session_state.setdefault(f"med_fecha_{paciente_id}", date.today())
+            st.session_state.setdefault(f"med_fecha_{paciente_id}", hoy_usuario())
             fecha_cambio = st.date_input("Fecha de cambio", format="DD/MM/YYYY", key=f"med_fecha_{paciente_id}")
         with cm2:
             droga = st.text_input("Droga", key=f"med_droga_{paciente_id}")
@@ -4432,7 +4450,7 @@ with tab_medicacion:
         )
 
         if st.button("Guardar medicación", key=f"btn_guardar_medicacion_{paciente_id}", type="primary") and puede_guardar(
-                "medicacion", validar_medicacion(fecha_cambio, droga, dosis, unidad),
+                "medicacion", validar_medicacion(fecha_cambio, droga, dosis, unidad, hoy_usuario()),
                 (fecha_cambio, droga, dosis, unidad, frecuencia, via_administracion, estado_medicacion,
                  observaciones_medicacion, med_corrigiendo)):
             try:

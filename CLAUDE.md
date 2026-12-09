@@ -57,7 +57,9 @@ IMC, cintura y cadera, InBody, medicación, informes PDF y Excel, modo demo (`de
 - Corregir: ✏️ en cada fila de peso, pruebas y composición corporal, y «Corregir o borrar un registro» debajo de la medicación;
   carga el registro en el formulario y Guardar lo reemplaza (`registro_id`; queda «Corrigió …» en el registro de accesos). Borrar
   pide confirmación (`boton_borrar`). Las evaluaciones tienen fecha (antes, siempre hoy) y usan la edad a esa fecha.
-- La imagen corre con hora argentina (`TZ` en el `Dockerfile`; antes, UTC: después de las 21 h «hoy» era mañana).
+- «Hoy» es el de quien usa la app (`hoy_usuario()` / `ahora_usuario()`, zona horaria del navegador con `st.context.timezone`:
+  Cristina atiende en España y en Argentina); fechas por defecto, tope de fecha, controles, PDF y Excel. Si el navegador no la
+  manda, la del servidor: la imagen corre con hora argentina (`TZ` en el `Dockerfile`; antes, UTC).
 - Pruebas (corren en cada publicación, antes de armar la imagen): `prueba_calculos.py` (793 controles: las tablas son iguales a
   los CSV de las fuentes), `prueba_validaciones.py`, `prueba_carga.py` (pantalla con Supabase simulado) y `prueba_ingreso.py`;
   el Supabase simulado está en `pruebas/supabase_simulado.py`.

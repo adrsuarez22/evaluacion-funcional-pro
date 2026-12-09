@@ -33,7 +33,7 @@ def validar_paciente(nombre, fecha_nacimiento, talla_m, hoy=None):
     elif _fecha_futura(fecha_nacimiento, hoy):
         errores.append("La fecha de nacimiento es posterior a hoy.")
     else:
-        edad = calcular_edad_desde_fecha(fecha_nacimiento)
+        edad = calcular_edad_desde_fecha(fecha_nacimiento, al=hoy)
         if edad < 18:
             avisos.append(f"Edad {edad} años: las tablas de referencia son para adultos.")
         elif edad > 105:

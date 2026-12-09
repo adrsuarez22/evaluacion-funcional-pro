@@ -1,3 +1,5 @@
+import base64
+import html
 import os
 
 import streamlit as st
@@ -154,131 +156,110 @@ st.set_page_config(
 
 
 # =========================================================
-# CONTROL DE ACCESO
+# ESTILO (restyling 09/12/2026: colores del logo, tarjetas blancas, encabezado con la marca)
 # =========================================================
-
-def secreto(nombre):
-    """Una clave de configuración: primero la variable de entorno (Azure Container Apps, secretos de la app) y, si no
-    está, `.streamlit/secrets.toml` (Streamlit Community Cloud y la PC). Sin ninguna de las dos, None."""
-    valor = os.environ.get(nombre)
-    if valor:
-        return valor
+def _imagen_base64(ruta):
     try:
-        return st.secrets.get(nombre)
-    except Exception:  # sin secrets.toml, st.secrets falla al leerse
-        return None
+        return base64.b64encode(ruta.read_bytes()).decode()
+    except Exception:
+        return ""
 
 
-def verificar_acceso():
-    if st.session_state.get("acceso_ok", False):
-        return
-
-    st.title("Acceso")
-
-    clave = st.text_input("Contraseña", type="password")
-
-    if st.button("Ingresar"):
-        clave_app = secreto("APP_PASSWORD")
-        clave_demo = secreto("DEMO_PASSWORD")
-
-        if clave_app and clave == clave_app:
-            st.session_state["acceso_ok"] = True
-            st.session_state["modo_demo"] = False
-            st.rerun()
-        elif clave_demo and clave == clave_demo:
-            st.session_state["acceso_ok"] = True
-            st.session_state["modo_demo"] = True
-            st.rerun()
-        else:
-            st.error("Contraseña incorrecta")
-
-    st.stop()
+ICONO_B64 = _imagen_base64(ICONO_APP)
 
 
-verificar_acceso()
-
-
-# =========================================================
-# SESION
-# =========================================================
-
-def es_modo_demo():
-    return st.session_state.get("modo_demo", False)
-
-
-class ModoDemoError(Exception):
-    pass
-
-
-def bloquear_en_demo(func):
-    @wraps(func)
-    def wrapper(*args, **kwargs):
-        if es_modo_demo():
-            raise ModoDemoError(
-                "Modo demo: la app es de solo lectura, no se guardan cambios."
-            )
-        return func(*args, **kwargs)
-    return wrapper
-
-
-with st.sidebar:
-    st.markdown("### Sesión")
-
-    if es_modo_demo():
-        st.info("Modo demo\n\nSolo lectura")
-
-    if st.button("Salir", key="btn_salir", use_container_width=True):
-        st.session_state.clear()
-        st.rerun()
-
-if es_modo_demo():
-    st.warning(
-        "MODO DEMO - Pacientes de ejemplo y solo lectura: no se guarda ni se elimina nada."
-    )
-
-st.markdown("""
+def aplicar_estilo():
+    st.markdown("""
 <style>
-[data-testid="stAppViewContainer"] {
-    background-color: #f7f8fa;
+:root {
+    --ef-primario: #0f7c7e;
+    --ef-primario-osc: #0b5f61;
+    --ef-verde: #8db52a;
+    --ef-fondo: #f4f7f6;
+    --ef-borde: #dbe5e3;
+    --ef-texto: #17302f;
+    --ef-suave: #5a6f6d;
+}
+[data-testid="stAppViewContainer"] { background: var(--ef-fondo); }
+[data-testid="stHeader"] { background: rgba(0, 0, 0, 0); }
+[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] { display: none; }
+.block-container { padding-top: 1.2rem; padding-bottom: 2.5rem; max-width: 1280px; }
+h1, h2, h3, h4 { color: var(--ef-texto); letter-spacing: -0.01em; }
+h3 { font-size: 1.2rem !important; }
+h4 { font-size: 1.02rem !important; color: var(--ef-suave) !important; }
+
+/* Tarjetas: los contenedores con borde de la app */
+[class*="st-key-tarjeta_"], [class*="st-key-barra_"] {
+    background: #ffffff;
+    border-radius: 14px !important;
+    border-color: var(--ef-borde) !important;
+    box-shadow: 0 1px 2px rgba(23, 48, 47, 0.04);
 }
 
-[data-testid="stHeader"] {
-    background: rgba(0, 0, 0, 0);
-}
-
-[data-testid="stToolbar"] {
-    right: 1rem;
-}
-
-.block-container {
-    padding-top: 1.5rem;
-    padding-bottom: 2rem;
-    max-width: 1400px;
-}
-
-.result-card {
-    padding: 14px 16px;
+/* Botones y campos */
+.stButton > button, .stDownloadButton > button, [data-testid="stPopover"] button {
     border-radius: 10px;
-    font-size: 18px;
-    font-weight: 700;
-    margin-top: 8px;
-    margin-bottom: 10px;
+    min-height: 2.6rem;
+    font-weight: 600;
 }
-
-.motivo-box {
-    background-color: #ffffff;
-    border: 1px solid #e6e9ef;
-    border-radius: 10px;
-    padding: 12px 14px;
-    margin-bottom: 12px;
+.stButton > button[kind="primary"], .stDownloadButton > button[kind="primary"] {
+    background: var(--ef-primario);
+    border-color: var(--ef-primario);
 }
+.stButton > button[kind="primary"]:hover { background: var(--ef-primario-osc); border-color: var(--ef-primario-osc); }
+[data-baseweb="input"], [data-baseweb="select"] > div, [data-baseweb="textarea"] { border-radius: 10px !important; }
 
-.reco-box {
-    background-color: #eef7ef;
-    border: 1px solid #d4ead7;
-    border-radius: 10px;
-    padding: 12px 14px;
-    margin-bottom: 14px;
+/* Solapas */
+[data-testid="stTabs"] [role="tablist"] { gap: 6px; border-bottom: 1px solid var(--ef-borde); }
+[data-testid="stTabs"] [role="tab"] { padding: 10px 14px; font-weight: 600; }
+[data-testid="stTabs"] [role="tab"] p { font-size: 15px; }
+
+/* Encabezado con la marca */
+.ef-banda {
+    background: var(--ef-primario);
+    color: #fff;
+    border-radius: 14px;
+    padding: 14px 20px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    margin-bottom: 0.6rem;
+}
+.ef-marca { display: flex; align-items: center; gap: 12px; }
+.ef-marca img { width: 44px; height: 44px; border-radius: 12px; background: #fff; padding: 4px; }
+.ef-marca .ef-nombre { font-size: 19px; font-weight: 700; line-height: 1.2; }
+.ef-marca .ef-sub { font-size: 13px; opacity: 0.85; }
+.ef-by { font-size: 12px; opacity: 0.75; }
+
+/* Encabezado del paciente */
+.ef-ruta { font-size: 13px; color: var(--ef-suave); }
+.ef-paciente { font-size: 30px; font-weight: 700; color: var(--ef-texto); margin: 2px 0 8px; line-height: 1.15; }
+.ef-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ef-chip { background: #fff; border: 1px solid var(--ef-borde); border-radius: 99px; padding: 4px 11px; font-size: 13px; color: var(--ef-texto); }
+
+/* Indicadores */
+.ef-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; margin: 6px 0 4px; }
+.ef-kpi { background: #fff; border: 1px solid var(--ef-borde); border-radius: 14px; padding: 14px 16px; }
+.ef-kpi .t { font-size: 12.5px; color: var(--ef-suave); }
+.ef-kpi .v { font-size: 26px; font-weight: 700; color: var(--ef-texto); margin-top: 2px; line-height: 1.2; }
+.ef-kpi .v.chico { font-size: 17px; line-height: 1.3; margin-top: 6px; }
+.ef-kpi .d { font-size: 13px; color: var(--ef-suave); margin-top: 2px; }
+.ef-kpi .d.bien { color: #4d7a12; font-weight: 600; }
+.ef-kpi .d.ojo { color: #a4520f; font-weight: 600; }
+
+/* Ingreso */
+.ef-login { text-align: center; margin: 6vh 0 18px; }
+.ef-login img { width: 84px; height: 84px; border-radius: 20px; }
+[data-testid="stForm"] { background: #ffffff; border-radius: 14px; border-color: var(--ef-borde); }
+.ef-login .n { font-size: 24px; font-weight: 700; color: var(--ef-texto); margin-top: 8px; }
+.ef-login .s { font-size: 14px; color: var(--ef-suave); }
+
+.result-card { padding: 14px 16px; border-radius: 12px; font-size: 18px; font-weight: 700; margin-top: 8px; margin-bottom: 10px; }
+.motivo-box { background: #ffffff; border: 1px solid var(--ef-borde); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+.reco-box { background: #f1f7e6; border: 1px solid #d6e6b5; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+
+@media (max-width: 640px) {
+    .ef-banda { padding: 12px 14px; }
+    .ef-paciente { font-size: 24px; }
+    .ef-kpi .v { font-size: 22px; }
 }
 
 /* ---------- Telefonos ----------
@@ -311,6 +292,88 @@ st.markdown("""
 
 </style>
 """, unsafe_allow_html=True)
+
+
+aplicar_estilo()
+
+
+# =========================================================
+# CONTROL DE ACCESO
+# =========================================================
+
+def secreto(nombre):
+    """Una clave de configuración: primero la variable de entorno (Azure Container Apps, secretos de la app) y, si no
+    está, `.streamlit/secrets.toml` (Streamlit Community Cloud y la PC). Sin ninguna de las dos, None."""
+    valor = os.environ.get(nombre)
+    if valor:
+        return valor
+    try:
+        return st.secrets.get(nombre)
+    except Exception:  # sin secrets.toml, st.secrets falla al leerse
+        return None
+
+
+def verificar_acceso():
+    if st.session_state.get("acceso_ok", False):
+        return
+
+    _, centro, _ = st.columns([1, 1.3, 1])
+    with centro:
+        st.markdown(
+            f'''<div class="ef-login"><img src="data:image/png;base64,{ICONO_B64}" alt="">
+            <div class="n">Método Dra. Petratti</div><div class="s">Evaluación funcional</div></div>''',
+            unsafe_allow_html=True
+        )
+        with st.form("form_acceso", border=True):
+            clave = st.text_input("Contraseña", type="password")
+            entrar = st.form_submit_button("Ingresar", type="primary", width="stretch")
+
+    if entrar:
+        clave_app = secreto("APP_PASSWORD")
+        clave_demo = secreto("DEMO_PASSWORD")
+
+        if clave_app and clave == clave_app:
+            st.session_state["acceso_ok"] = True
+            st.session_state["modo_demo"] = False
+            st.rerun()
+        elif clave_demo and clave == clave_demo:
+            st.session_state["acceso_ok"] = True
+            st.session_state["modo_demo"] = True
+            st.rerun()
+        else:
+            with centro:
+                st.error("Contraseña incorrecta")
+
+    st.stop()
+
+
+verificar_acceso()
+
+
+# =========================================================
+# SESION
+# =========================================================
+
+def es_modo_demo():
+    return st.session_state.get("modo_demo", False)
+
+
+class ModoDemoError(Exception):
+    pass
+
+
+def bloquear_en_demo(func):
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        if es_modo_demo():
+            raise ModoDemoError(
+                "Modo demo: la app es de solo lectura, no se guardan cambios."
+            )
+        return func(*args, **kwargs)
+    return wrapper
+
+
+
 
 # =========================================================
 # SUPABASE
@@ -2960,90 +3023,28 @@ if not pacientes:
     st.warning("No hay pacientes cargados.")
     st.stop()
 
-st.title("Método Dra. Petratti")
-st.caption("Evaluación clínica de condición física y riesgo cardiometabólico")
+st.markdown(
+    f'''<div class="ef-banda"><div class="ef-marca"><img src="data:image/png;base64,{ICONO_B64}" alt="">
+    <div><div class="ef-nombre">Método Dra. Petratti</div>
+    <div class="ef-sub">Evaluación clínica de condición física y riesgo cardiometabólico</div></div></div>
+    <div class="ef-by">by velkis</div></div>''',
+    unsafe_allow_html=True
+)
 
-col_alta_btn_1, col_alta_btn_2 = st.columns([1, 5])
-
-with col_alta_btn_1:
-    if st.button("➕ Nuevo paciente", key="btn_mostrar_form_nuevo_paciente"):
-        st.session_state["mostrar_form_nuevo_paciente"] = True
-
-with col_alta_btn_2:
-    if st.session_state["mostrar_form_nuevo_paciente"]:
-        st.info("Completá los datos y guardá. Después vamos a hacer que se cierre solo al guardar.")
-
-if st.session_state["mostrar_form_nuevo_paciente"]:
-    with st.expander("➕ Nuevo paciente", expanded=True):
-        nuevo_nombre = st.text_input("Nombre del nuevo paciente", key="nuevo_nombre_alta")
-        nuevo_sexo = st.selectbox("Sexo del nuevo paciente", ["hombre", "mujer"], key="nuevo_sexo_alta")
-        nueva_fecha_nacimiento = st.date_input(
-            "Fecha de nacimiento",
-            value=st.session_state.get("nueva_fecha_nacimiento_alta", date(1970, 1, 1)),
-            min_value=date(1920, 1, 1),
-            max_value=date.today(),
-            format="DD/MM/YYYY",
-            key="nueva_fecha_nacimiento_alta"
-        )
-        nueva_talla = st.number_input(
-            "Talla (m)",
-            min_value=0.50,
-            max_value=2.50,
-            step=0.01,
-            format="%.2f",
-            key="nueva_talla_alta"
-        )
-
-        col_guardar_paciente, col_cancelar_paciente = st.columns(2)
-
-        with col_guardar_paciente:
-            if st.button("Guardar paciente", key="btn_guardar_paciente"):
-                if not nuevo_nombre.strip():
-                    st.warning("Ingresá el nombre del paciente.")
-                else:
-                    try:
-                        resp_nuevo_paciente = guardar_paciente(
-                            nombre=nuevo_nombre,
-                            sexo=nuevo_sexo,
-                            fecha_nacimiento=nueva_fecha_nacimiento,
-                            talla_m=nueva_talla
-                        )
-
-                        nuevo_paciente_id = None
-                        if getattr(resp_nuevo_paciente, "data", None):
-                            try:
-                                nuevo_paciente_id = int(resp_nuevo_paciente.data[0]["id"])
-                            except Exception:
-                                nuevo_paciente_id = None
-
-                        if nuevo_paciente_id is None:
-                            paciente_recien_creado = obtener_paciente_por_nombre(nuevo_nombre)
-                            if paciente_recien_creado is not None:
-                                nuevo_paciente_id = paciente_recien_creado.get("id")
-
-                        st.session_state["mostrar_form_nuevo_paciente"] = False
-                        st.session_state["mostrar_form_editar_paciente"] = False
-                        st.session_state["busqueda_paciente"] = ""
-                        st.session_state["paciente_id_seleccionado"] = nuevo_paciente_id
-                        st.session_state["paciente_nombre_pendiente"] = str(nuevo_nombre).strip().lower()
-                        st.session_state["paciente_cargado_id"] = None
-
-                        resetear_pruebas_funcionales()
-
-                        st.success("Paciente agregado correctamente.")
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"Error al guardar paciente: {e}")
-
-        with col_cancelar_paciente:
-            if st.button("Cancelar", key="btn_cancelar_nuevo_paciente"):
-                st.session_state["mostrar_form_nuevo_paciente"] = False
-                st.rerun()
+if es_modo_demo():
+    st.warning("Modo demo: pacientes de ejemplo y solo lectura, no se guarda ni se elimina nada.")
 
 # =========================================================
 # ENCABEZADO
 # =========================================================
-top1, top2, top3, top4 = st.columns([2, 1, 1, 1])
+barra_pacientes = st.container(border=True, key="barra_pacientes")
+with barra_pacientes:
+    top1, top_sel, top_nuevo = st.columns([2, 3, 1.25], vertical_alignment="bottom")
+
+with top_nuevo:
+    if st.button("＋ Nuevo paciente", key="btn_mostrar_form_nuevo_paciente", type="primary", width="stretch"):
+        st.session_state["mostrar_form_nuevo_paciente"] = True
+        st.session_state["mostrar_form_editar_paciente"] = False
 
 with top1:
 
@@ -3057,6 +3058,7 @@ with top1:
         key="busqueda_paciente"
     )
 
+with top_sel:
     busqueda_normalizada = busqueda_paciente.strip().lower()
 
     if busqueda_normalizada:
@@ -3122,41 +3124,78 @@ with top1:
 
     st.session_state["paciente_id_seleccionado"] = paciente_id
 
-    if st.button("✏️ Editar ficha", key=f"btn_mostrar_editar_paciente_{paciente_id}"):
-        st.session_state["mostrar_form_editar_paciente"] = True
+if st.session_state["mostrar_form_nuevo_paciente"]:
+    with st.container(border=True, key="tarjeta_alta"):
+        st.markdown("#### Nuevo paciente")
+        nuevo_nombre = st.text_input("Nombre del nuevo paciente", key="nuevo_nombre_alta")
+        nuevo_sexo = st.selectbox("Sexo del nuevo paciente", ["hombre", "mujer"], key="nuevo_sexo_alta")
+        nueva_fecha_nacimiento = st.date_input(
+            "Fecha de nacimiento",
+            value=st.session_state.get("nueva_fecha_nacimiento_alta", date(1970, 1, 1)),
+            min_value=date(1920, 1, 1),
+            max_value=date.today(),
+            format="DD/MM/YYYY",
+            key="nueva_fecha_nacimiento_alta"
+        )
+        nueva_talla = st.number_input(
+            "Talla (m)",
+            min_value=0.50,
+            max_value=2.50,
+            step=0.01,
+            format="%.2f",
+            key="nueva_talla_alta"
+        )
 
-with top4:
-    st.markdown("###")
+        col_guardar_paciente, col_cancelar_paciente = st.columns(2)
 
-    confirmar_eliminar = st.checkbox(
-        "Confirmar borrado",
-        key=f"confirmar_borrado_{paciente_id}"
-    )
+        with col_guardar_paciente:
+            if st.button("Guardar paciente", key="btn_guardar_paciente", type="primary"):
+                if not nuevo_nombre.strip():
+                    st.warning("Ingresá el nombre del paciente.")
+                else:
+                    try:
+                        resp_nuevo_paciente = guardar_paciente(
+                            nombre=nuevo_nombre,
+                            sexo=nuevo_sexo,
+                            fecha_nacimiento=nueva_fecha_nacimiento,
+                            talla_m=nueva_talla
+                        )
 
-    if st.button("Eliminar paciente", key=f"btn_eliminar_paciente_{paciente_id}"):
+                        nuevo_paciente_id = None
+                        if getattr(resp_nuevo_paciente, "data", None):
+                            try:
+                                nuevo_paciente_id = int(resp_nuevo_paciente.data[0]["id"])
+                            except Exception:
+                                nuevo_paciente_id = None
 
-        if not confirmar_eliminar:
-            st.warning("Marcá la confirmación antes de eliminar.")
+                        if nuevo_paciente_id is None:
+                            paciente_recien_creado = obtener_paciente_por_nombre(nuevo_nombre)
+                            if paciente_recien_creado is not None:
+                                nuevo_paciente_id = paciente_recien_creado.get("id")
 
-        else:
-            try:
-                eliminar_paciente(paciente_id)
+                        st.session_state["mostrar_form_nuevo_paciente"] = False
+                        st.session_state["mostrar_form_editar_paciente"] = False
+                        st.session_state["busqueda_paciente"] = ""
+                        st.session_state["paciente_id_seleccionado"] = nuevo_paciente_id
+                        st.session_state["paciente_nombre_pendiente"] = str(nuevo_nombre).strip().lower()
+                        st.session_state["paciente_cargado_id"] = None
 
-                st.session_state["paciente_id_seleccionado"] = None
-                st.session_state["paciente_nombre_pendiente"] = None
-                st.session_state["paciente_cargado_id"] = None
+                        resetear_pruebas_funcionales()
+
+                        st.success("Paciente agregado correctamente.")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Error al guardar paciente: {e}")
+
+        with col_cancelar_paciente:
+            if st.button("Cancelar", key="btn_cancelar_nuevo_paciente"):
                 st.session_state["mostrar_form_nuevo_paciente"] = False
-                st.session_state["limpiar_busqueda_pendiente"] = True
-
-                st.success("Paciente eliminado correctamente.")
                 st.rerun()
-
-            except Exception as e:
-                st.error(f"Error al eliminar paciente: {e}")
 
 
 if st.session_state.get("mostrar_form_editar_paciente", False):
-    with st.expander("✏️ Editar ficha del paciente", expanded=True):
+    with st.container(border=True, key="tarjeta_editar"):
+        st.markdown("#### Editar ficha del paciente")
         editar_nombre = st.text_input(
             "Nombre del paciente",
             value=str(paciente_actual.get("nombre", "")),
@@ -3206,7 +3245,7 @@ if st.session_state.get("mostrar_form_editar_paciente", False):
         col_ed1, col_ed2 = st.columns(2)
 
         with col_ed1:
-            if st.button("Guardar cambios", key=f"btn_guardar_edicion_{paciente_id}"):
+            if st.button("Guardar cambios", key=f"btn_guardar_edicion_{paciente_id}", type="primary"):
                 try:
                     actualizar_paciente(
                         paciente_id=paciente_id,
@@ -3251,22 +3290,50 @@ ultimo_id_inbody = obtener_ultimo_id_inbody(df_inbody_export)
 excel_state_key = "excel_general_bytes"
 pdf_state_key = f"pdf_paciente_{paciente_id}"
 
-with top2:
-    if st.button("Preparar Excel", key="btn_preparar_excel"):
-        with st.spinner("Generando Excel..."):
-            st.session_state[excel_state_key] = generar_excel_general(pacientes).getvalue()
+# Encabezado del paciente: nombre, datos y acciones
+edad_paciente = calcular_edad_desde_fecha(ficha["fecha_nacimiento"])
+sexo_txt = str(ficha["sexo"]).capitalize() if ficha["sexo"] not in (None, "-") else "-"
+chips = [f"{sexo_txt} · {edad_paciente} años" if edad_paciente else sexo_txt]
+if ficha["talla_m"] is not None:
+    chips.append(f"Talla {float(ficha['talla_m']):.2f} m".replace(".", ","))
+fechas_seguimiento = pd.concat([
+    pd.to_datetime(df.get("fecha"), errors="coerce")
+    for df in (df_peso_export, df_inbody_export, df_eval_export) if df is not None and not df.empty and "fecha" in df
+] or [pd.Series(dtype="datetime64[ns]")]).dropna()
+if not fechas_seguimiento.empty:
+    chips.append(f"En seguimiento desde {fechas_seguimiento.min().strftime('%m/%Y')}")
+chips.append(f"{ficha['cantidad_evaluaciones']} evaluaciones funcionales")
 
-    if excel_state_key in st.session_state:
+cab_izq, cab_der = st.columns([3, 2.2], vertical_alignment="bottom")
+with cab_izq:
+    st.markdown(
+        '<div class="ef-ruta">Pacientes › Ficha</div>'
+        f'<div class="ef-paciente">{html.escape(str(ficha["nombre"]))}</div>'
+        '<div class="ef-chips">' + "".join(f'<span class="ef-chip">{html.escape(c)}</span>' for c in chips) + '</div>',
+        unsafe_allow_html=True
+    )
+
+with cab_der:
+    acc_editar, acc_pdf, acc_mas = st.columns([1, 1.1, 0.9])
+
+with acc_editar:
+    if st.button("✏️ Editar ficha", key=f"btn_mostrar_editar_paciente_{paciente_id}", width="stretch"):
+        st.session_state["mostrar_form_editar_paciente"] = True
+        st.session_state["mostrar_form_nuevo_paciente"] = False
+        st.rerun()
+
+with acc_pdf:
+    if pdf_state_key in st.session_state:
         st.download_button(
-            label="Descargar Excel",
-            data=st.session_state[excel_state_key],
-            file_name="reporte_pacientes.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            key="descargar_excel_final"
+            label="⬇ Descargar PDF",
+            data=st.session_state[pdf_state_key],
+            file_name=f"{paciente_nombre.replace(' ', '_')}_reporte.pdf",
+            mime="application/pdf",
+            key=f"descargar_pdf_final_{paciente_id}",
+            type="primary",
+            width="stretch"
         )
-
-with top3:
-    if st.button("Preparar PDF", key=f"btn_preparar_pdf_{paciente_id}"):
+    elif st.button("Informe PDF", key=f"btn_preparar_pdf_{paciente_id}", width="stretch"):
         with st.spinner("Generando PDF..."):
             st.session_state[pdf_state_key] = generar_pdf_paciente(
                 ficha,
@@ -3275,973 +3342,1005 @@ with top3:
                 df_eval_export,
                 df_medicacion_export
             ).getvalue()
+        st.rerun()
 
-    if pdf_state_key in st.session_state:
-        st.download_button(
-            label="Descargar PDF",
-            data=st.session_state[pdf_state_key],
-            file_name=f"{paciente_nombre.replace(' ', '_')}_reporte.pdf",
-            mime="application/pdf",
-            key=f"descargar_pdf_final_{paciente_id}"
+with acc_mas:
+    with st.popover("Más", width="stretch"):
+        st.markdown("**Excel de todos los pacientes**")
+        if st.button("Preparar Excel", key="btn_preparar_excel", width="stretch"):
+            with st.spinner("Generando Excel..."):
+                st.session_state[excel_state_key] = generar_excel_general(pacientes).getvalue()
+
+        if excel_state_key in st.session_state:
+            st.download_button(
+                label="⬇ Descargar Excel",
+                data=st.session_state[excel_state_key],
+                file_name="reporte_pacientes.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                key="descargar_excel_final",
+                width="stretch"
+            )
+
+        st.divider()
+        st.markdown("**Eliminar este paciente**")
+
+        confirmar_eliminar = st.checkbox(
+            "Confirmar borrado",
+            key=f"confirmar_borrado_{paciente_id}"
         )
 
-st.divider()
+        if st.button("Eliminar paciente", key=f"btn_eliminar_paciente_{paciente_id}"):
 
-# =========================================================
-# TARJETAS RESUMEN
-# =========================================================
-k1, k2, k3, k4 = st.columns(4)
+            if not confirmar_eliminar:
+                st.warning("Marcá la confirmación antes de eliminar.")
 
-with k1:
-    with st.container(border=True):
-        st.markdown("#### Paciente")
-        st.write(f"**Nombre:** {ficha['nombre']}")
-        st.write(f"**Sexo:** {str(ficha['sexo']).capitalize() if ficha['sexo'] != '-' else '-'}")
-        if ficha["talla_m"] is not None:
-            st.write(f"**Talla:** {float(ficha['talla_m']):.2f} m")
-        else:
-            st.write("**Talla:** -")
+            else:
+                try:
+                    eliminar_paciente(paciente_id)
 
-with k2:
-    with st.container(border=True):
-        st.markdown("#### Peso / IMC")
-        if not df_peso_export.empty:
-            df_peso_tmp = df_peso_export.copy()
-            df_peso_tmp["fecha"] = pd.to_datetime(df_peso_tmp["fecha"], errors="coerce")
-            df_peso_tmp = df_peso_tmp.dropna(subset=["fecha"]).sort_values("fecha", ascending=False)
-            ultimo_peso = df_peso_tmp.iloc[0]
-            st.write(f"**Peso:** {float(ultimo_peso['peso_kg']):.1f} kg")
-            st.write(f"**IMC:** {float(ultimo_peso['imc']):.2f}")
-            if pd.notna(ultimo_peso.get('icc')):
-                st.write(f"**ICC:** {float(ultimo_peso['icc']):.2f} ({clasificacion_icc(ficha['sexo'], ultimo_peso['icc'])})")
-            if pd.notna(ultimo_peso.get('ica')):
-                st.write(f"**ICA:** {float(ultimo_peso['ica']):.2f} ({clasificacion_ica(ultimo_peso['ica'])})")
-            st.write(f"**Fecha:** {ultimo_peso['fecha'].strftime('%d-%m-%Y')}")
-        else:
-            st.write("Sin registros")
+                    st.session_state["paciente_id_seleccionado"] = None
+                    st.session_state["paciente_nombre_pendiente"] = None
+                    st.session_state["paciente_cargado_id"] = None
+                    st.session_state["mostrar_form_nuevo_paciente"] = False
+                    st.session_state["limpiar_busqueda_pendiente"] = True
 
-with k3:
-    with st.container(border=True):
-        st.markdown("#### Estado corporal")
-        if not df_inbody_export.empty and ficha["talla_m"] is not None:
-            df_corporal_tmp = enriquecer_historial_corporal(
-                df_inbody_export,
-                str(ficha["sexo"]).strip().lower(),
-                ficha["talla_m"]
-            )
-            df_corporal_tmp["fecha"] = pd.to_datetime(df_corporal_tmp["fecha"], errors="coerce")
-            df_corporal_tmp = df_corporal_tmp.dropna(subset=["fecha"]).sort_values("fecha", ascending=False)
-            ultimo_corporal = df_corporal_tmp.iloc[0]
+                    st.success("Paciente eliminado correctamente.")
+                    st.rerun()
 
-            st.write(f"**Estado:** {ultimo_corporal.get('diagnostico_corporal', '-')}")
-            st.write(f"**Grasa:** {ultimo_corporal.get('clasif_grasa', '-')}")
-            st.write(f"**Músculo:** {ultimo_corporal.get('clasif_musculo', '-')}")
-        else:
-            st.write("Sin registros")
+                except Exception as e:
+                    st.error(f"Error al eliminar paciente: {e}")
 
-with k4:
-    with st.container(border=True):
-        st.markdown("#### Última evaluación")
-        st.write(f"**Fecha:** {ficha['ultima_fecha']}")
-        st.write(f"**Prueba:** {ficha['ultima_prueba']}")
-        st.write(f"**Clasificación:** {ficha['ultima_clasificacion']}")
+        st.divider()
+        if st.button("Salir", key="btn_salir", width="stretch"):
+            st.session_state.clear()
+            st.rerun()
 
-st.divider()
+# Indicadores del paciente
+def _num(v, dec=1):
+    return f"{float(v):.{dec}f}".replace(".", ",")
+
+
+def _kpi(titulo, valor, detalle="", clase="", chico=False):
+    return (f'<div class="ef-kpi"><div class="t">{html.escape(titulo)}</div>'
+            f'<div class="v{" chico" if chico else ""}">{html.escape(valor)}</div>'
+            f'<div class="d {clase}">{html.escape(detalle)}</div></div>')
+
+
+kpis = []
+if not df_peso_export.empty:
+    df_peso_tmp = df_peso_export.copy()
+    df_peso_tmp["fecha"] = pd.to_datetime(df_peso_tmp["fecha"], errors="coerce")
+    df_peso_tmp = df_peso_tmp.dropna(subset=["fecha"]).sort_values("fecha", ascending=False)
+    ultimo_peso = df_peso_tmp.iloc[0]
+    primero_peso = df_peso_tmp.iloc[-1]
+    detalle_peso, clase_peso = ultimo_peso["fecha"].strftime("%d/%m/%Y"), ""
+    if len(df_peso_tmp) > 1 and pd.notna(primero_peso.get("peso_kg")):
+        dif = float(ultimo_peso["peso_kg"]) - float(primero_peso["peso_kg"])
+        detalle_peso = f"{'+' if dif > 0 else '−' if dif < 0 else ''}{_num(abs(dif))} kg desde {primero_peso['fecha'].strftime('%m/%Y')}"
+    kpis.append(_kpi("Peso", f"{_num(ultimo_peso['peso_kg'])} kg", detalle_peso, clase_peso))
+    if pd.notna(ultimo_peso.get("imc")):
+        kpis.append(_kpi("IMC", _num(ultimo_peso["imc"], 2), clasificar_imc(float(ultimo_peso["imc"]))[0]))
+    if pd.notna(ultimo_peso.get("icc")):
+        kpis.append(_kpi("Índice cintura-cadera", _num(ultimo_peso["icc"], 2), clasificacion_icc(ficha["sexo"], ultimo_peso["icc"])))
+    if pd.notna(ultimo_peso.get("ica")):
+        kpis.append(_kpi("Índice cintura-talla", _num(ultimo_peso["ica"], 2), clasificacion_ica(ultimo_peso["ica"])))
+else:
+    kpis.append(_kpi("Peso", "—", "Sin registros"))
+
+if not df_inbody_export.empty and ficha["talla_m"] is not None:
+    df_corporal_tmp = enriquecer_historial_corporal(
+        df_inbody_export,
+        str(ficha["sexo"]).strip().lower(),
+        ficha["talla_m"]
+    )
+    df_corporal_tmp["fecha"] = pd.to_datetime(df_corporal_tmp["fecha"], errors="coerce")
+    df_corporal_tmp = df_corporal_tmp.dropna(subset=["fecha"]).sort_values("fecha", ascending=False)
+    ultimo_corporal = df_corporal_tmp.iloc[0]
+    kpis.append(_kpi(
+        "Estado corporal",
+        str(ultimo_corporal.get("diagnostico_corporal", "-")),
+        f"Grasa {str(ultimo_corporal.get('clasif_grasa', '-')).lower()} · músculo {str(ultimo_corporal.get('clasif_musculo', '-')).lower()}",
+        chico=True
+    ))
+
+if ficha["ultima_fecha"] != "-":
+    kpis.append(_kpi(
+        "Última evaluación funcional",
+        str(ficha["ultima_prueba"]),
+        f"{ficha['ultima_fecha'].replace('-', '/')} · {ficha['ultima_clasificacion']}",
+        chico=True
+    ))
+
+st.markdown('<div class="ef-kpis">' + "".join(kpis) + "</div>", unsafe_allow_html=True)
 
 
 # =========================================================
 # INGRESO DE DATOS
 # =========================================================
-st.markdown("## Ingreso de datos")
+tab_resumen, tab_peso, tab_funcional, tab_corporal, tab_medicacion = st.tabs(
+    ["Resumen", "Peso e IMC", "Pruebas funcionales", "Composición corporal", "Medicación"],
+    key="seccion_paciente"
+)
 
-# =========================================================
-# PESO E IMC
-# =========================================================
-st.markdown("### Peso e IMC")
+with tab_peso:
 
-col_peso_ext_1, col_peso_centro, col_peso_ext_2 = st.columns([1, 4, 1])
+    # =========================================================
+    # PESO E IMC
+    # =========================================================
 
-with col_peso_centro:
-    with st.container(border=True):
-        if ficha["talla_m"] is None or float(ficha["talla_m"]) <= 0:
-            st.warning("Este paciente no tiene una talla válida cargada en la tabla pacientes.")
-        else:
-            col_p_izq, col_p_der = st.columns([1.35, 1])
+    col_peso_ext_1, col_peso_centro, col_peso_ext_2 = st.columns([1, 4, 1])
 
-            with col_p_izq:
-                fecha_peso = st.date_input(
-                    "Fecha de peso",
-                    value=date.today(),
-                    key=f"fecha_peso_{paciente_id}"
-                )
+    with col_peso_centro:
+        with st.container(border=True, key="tarjeta_5"):
+            if ficha["talla_m"] is None or float(ficha["talla_m"]) <= 0:
+                st.warning("Este paciente no tiene una talla válida cargada en la tabla pacientes.")
+            else:
+                col_p_izq, col_p_der = st.columns([1.35, 1])
 
-                peso_kg = st.number_input(
-                    "Peso (kg)",
-                    min_value=0.0,
-                    max_value=300.0,
-                    step=0.1,
-                    format="%.1f",
-                    key=f"peso_kg_{paciente_id}"
-                )
+                with col_p_izq:
+                    fecha_peso = st.date_input(
+                        "Fecha de peso",
+                        value=date.today(),
+                        key=f"fecha_peso_{paciente_id}"
+                    )
 
-                cintura_cm = st.number_input(
-                    "Cintura (cm)",
-                    min_value=0.0,
-                    max_value=300.0,
-                    step=0.1,
-                    format="%.1f",
-                    key=f"cintura_cm_{paciente_id}"
-                )
+                    peso_kg = st.number_input(
+                        "Peso (kg)",
+                        min_value=0.0,
+                        max_value=300.0,
+                        step=0.1,
+                        format="%.1f",
+                        key=f"peso_kg_{paciente_id}"
+                    )
 
-                cadera_cm = st.number_input(
-                    "Cadera (cm)",
-                    min_value=0.0,
-                    max_value=300.0,
-                    step=0.1,
-                    format="%.1f",
-                    key=f"cadera_cm_{paciente_id}"
-                )
+                    cintura_cm = st.number_input(
+                        "Cintura (cm)",
+                        min_value=0.0,
+                        max_value=300.0,
+                        step=0.1,
+                        format="%.1f",
+                        key=f"cintura_cm_{paciente_id}"
+                    )
 
-            imc_calculado = round(float(peso_kg) / (float(ficha["talla_m"]) ** 2), 2)
-            clasificacion_imc, color_imc = clasificar_imc(imc_calculado)
-            icc_calculado = calcular_icc(cintura_cm, cadera_cm)
-            ica_calculado = calcular_ica(cintura_cm, ficha["talla_m"])
+                    cadera_cm = st.number_input(
+                        "Cadera (cm)",
+                        min_value=0.0,
+                        max_value=300.0,
+                        step=0.1,
+                        format="%.1f",
+                        key=f"cadera_cm_{paciente_id}"
+                    )
 
-            with col_p_der:
-                st.markdown("#### Resultados")
-                st.markdown(f"**IMC:** {imc_calculado:.2f}")
-                st.markdown(f"**Clasificación:** {color_imc} {clasificacion_imc}")
-                st.markdown(f"**ICC:** {icc_calculado:.2f}" if icc_calculado is not None else "**ICC:** -")
-                st.markdown(f"**Riesgo ICC:** {clasificacion_icc(ficha['sexo'], icc_calculado)}")
-                st.markdown(f"**ICA:** {ica_calculado:.2f}" if ica_calculado is not None else "**ICA:** -")
-                st.markdown(f"**Riesgo ICA:** {clasificacion_ica(ica_calculado)}")
+                imc_calculado = round(float(peso_kg) / (float(ficha["talla_m"]) ** 2), 2)
+                clasificacion_imc, color_imc = clasificar_imc(imc_calculado)
+                icc_calculado = calcular_icc(cintura_cm, cadera_cm)
+                ica_calculado = calcular_ica(cintura_cm, ficha["talla_m"])
 
-            bp1, bp2 = st.columns(2)
+                with col_p_der:
+                    st.markdown("#### Resultados")
+                    st.markdown(f"**IMC:** {imc_calculado:.2f}")
+                    st.markdown(f"**Clasificación:** {color_imc} {clasificacion_imc}")
+                    st.markdown(f"**ICC:** {icc_calculado:.2f}" if icc_calculado is not None else "**ICC:** -")
+                    st.markdown(f"**Riesgo ICC:** {clasificacion_icc(ficha['sexo'], icc_calculado)}")
+                    st.markdown(f"**ICA:** {ica_calculado:.2f}" if ica_calculado is not None else "**ICA:** -")
+                    st.markdown(f"**Riesgo ICA:** {clasificacion_ica(ica_calculado)}")
 
-            with bp1:
-                if st.button("Guardar peso", key=f"btn_guardar_peso_{paciente_id}"):
+                bp1, bp2 = st.columns(2)
+
+                with bp1:
+                    if st.button("Guardar peso", key=f"btn_guardar_peso_{paciente_id}", type="primary"):
+                        try:
+                            guardar_peso(
+                                paciente_id=paciente_id,
+                                fecha_medicion=fecha_peso,
+                                peso_kg=peso_kg,
+                                talla_m=ficha["talla_m"],
+                                cintura_cm=cintura_cm,
+                                cadera_cm=cadera_cm
+                            )
+                            st.success("Peso guardado correctamente.")
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"Error al guardar peso: {e}")
+
+                with bp2:
+                    if st.button(
+                        "Borrar último peso",
+                        key=f"btn_borrar_ultimo_peso_{paciente_id}",
+                        disabled=ultimo_id_peso is None
+                    ):
+                        try:
+                            eliminar_registro_peso(ultimo_id_peso)
+                            st.success("Último registro de peso eliminado.")
+                            st.rerun()
+                        except Exception as e:
+                            st.error(f"Error al borrar último peso: {e}")
+
+
+
+    st.markdown("#### Historial de peso / IMC")
+
+    df_peso_hist = df_peso_export.copy()
+
+    if not df_peso_hist.empty:
+        df_peso_hist["fecha"] = pd.to_datetime(df_peso_hist["fecha"], errors="coerce")
+        df_peso_hist = df_peso_hist.dropna(subset=["fecha"]).sort_values("fecha", ascending=False)
+
+        with st.container(key="tabla_historial_peso"):
+            h1, h2, h3, h4, h5, h6, h7, h8 = st.columns([1.2, 0.9, 0.9, 0.9, 0.9, 0.8, 0.8, 0.5])
+            h1.markdown("**Fecha**")
+            h2.markdown("**Peso**")
+            h3.markdown("**IMC**")
+            h4.markdown("**Cintura**")
+            h5.markdown("**Cadera**")
+            h6.markdown("**ICC**")
+            h7.markdown("**ICA**")
+
+
+            for _, row in df_peso_hist.iterrows():
+                c1, c2, c3, c4, c5, c6, c7, c8 = st.columns([1.2, 0.9, 0.9, 0.9, 0.9, 0.8, 0.8, 0.5])
+
+                fecha_txt = row["fecha"].strftime("%Y-%m-%d") if pd.notna(row.get("fecha")) else ""
+                peso_txt = f"{float(row['peso_kg']):.1f}" if pd.notna(row.get("peso_kg")) else ""
+                imc_txt = f"{float(row['imc']):.2f}" if pd.notna(row.get("imc")) else ""
+                cintura_txt = f"{float(row['cintura_cm']):.1f}" if pd.notna(row.get("cintura_cm")) else ""
+                cadera_txt = f"{float(row['cadera_cm']):.1f}" if pd.notna(row.get("cadera_cm")) else ""
+                icc_txt = f"{float(row['icc']):.2f}" if pd.notna(row.get("icc")) else ""
+                ica_txt = f"{float(row['ica']):.2f}" if pd.notna(row.get("ica")) else ""
+
+                c1.write(fecha_txt)
+                c2.write(peso_txt)
+                c3.write(imc_txt)
+                c4.write(cintura_txt)
+                c5.write(cadera_txt)
+                c6.write(icc_txt)
+                c7.write(ica_txt)
+
+                if c8.button("🗑", key=f"del_peso_{row['id']}"):
                     try:
-                        guardar_peso(
-                            paciente_id=paciente_id,
-                            fecha_medicion=fecha_peso,
-                            peso_kg=peso_kg,
-                            talla_m=ficha["talla_m"],
-                            cintura_cm=cintura_cm,
-                            cadera_cm=cadera_cm
-                        )
-                        st.success("Peso guardado correctamente.")
+                        eliminar_registro_peso(row["id"])
+                        st.success("Registro de peso eliminado.")
                         st.rerun()
                     except Exception as e:
-                        st.error(f"Error al guardar peso: {e}")
+                        st.error(f"Error al eliminar registro de peso: {e}")
+    else:
+        st.info("Sin historial de peso / IMC.")
 
-            with bp2:
-                if st.button(
-                    "Borrar último peso",
-                    key=f"btn_borrar_ultimo_peso_{paciente_id}",
-                    disabled=ultimo_id_peso is None
-                ):
-                    try:
-                        eliminar_registro_peso(ultimo_id_peso)
-                        st.success("Último registro de peso eliminado.")
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"Error al borrar último peso: {e}")
+    st.markdown("#### Evolución de peso e IMC")
 
-
-
-st.markdown("#### Historial de peso / IMC")
-
-df_peso_hist = df_peso_export.copy()
-
-if not df_peso_hist.empty:
-    df_peso_hist["fecha"] = pd.to_datetime(df_peso_hist["fecha"], errors="coerce")
-    df_peso_hist = df_peso_hist.dropna(subset=["fecha"]).sort_values("fecha", ascending=False)
-
-    with st.container(key="tabla_historial_peso"):
-        h1, h2, h3, h4, h5, h6, h7, h8 = st.columns([1.2, 0.9, 0.9, 0.9, 0.9, 0.8, 0.8, 0.5])
-        h1.markdown("**Fecha**")
-        h2.markdown("**Peso**")
-        h3.markdown("**IMC**")
-        h4.markdown("**Cintura**")
-        h5.markdown("**Cadera**")
-        h6.markdown("**ICC**")
-        h7.markdown("**ICA**")
-
-
-        for _, row in df_peso_hist.iterrows():
-            c1, c2, c3, c4, c5, c6, c7, c8 = st.columns([1.2, 0.9, 0.9, 0.9, 0.9, 0.8, 0.8, 0.5])
-
-            fecha_txt = row["fecha"].strftime("%Y-%m-%d") if pd.notna(row.get("fecha")) else ""
-            peso_txt = f"{float(row['peso_kg']):.1f}" if pd.notna(row.get("peso_kg")) else ""
-            imc_txt = f"{float(row['imc']):.2f}" if pd.notna(row.get("imc")) else ""
-            cintura_txt = f"{float(row['cintura_cm']):.1f}" if pd.notna(row.get("cintura_cm")) else ""
-            cadera_txt = f"{float(row['cadera_cm']):.1f}" if pd.notna(row.get("cadera_cm")) else ""
-            icc_txt = f"{float(row['icc']):.2f}" if pd.notna(row.get("icc")) else ""
-            ica_txt = f"{float(row['ica']):.2f}" if pd.notna(row.get("ica")) else ""
-
-            c1.write(fecha_txt)
-            c2.write(peso_txt)
-            c3.write(imc_txt)
-            c4.write(cintura_txt)
-            c5.write(cadera_txt)
-            c6.write(icc_txt)
-            c7.write(ica_txt)
-
-            if c8.button("🗑", key=f"del_peso_{row['id']}"):
-                try:
-                    eliminar_registro_peso(row["id"])
-                    st.success("Registro de peso eliminado.")
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"Error al eliminar registro de peso: {e}")
-else:
-    st.info("Sin historial de peso / IMC.")
-
-st.markdown("#### Evolución de peso e IMC")
-
-df_peso = df_peso_export.copy()
-
-if not df_peso.empty:
-    df_peso["fecha"] = pd.to_datetime(df_peso["fecha"], errors="coerce")
-    df_peso["peso_kg"] = pd.to_numeric(df_peso["peso_kg"], errors="coerce")
-    df_peso["imc"] = pd.to_numeric(df_peso["imc"], errors="coerce")
-    df_peso = df_peso.dropna(subset=["fecha", "peso_kg", "imc"]).sort_values("fecha", ascending=True)
+    df_peso = df_peso_export.copy()
 
     if not df_peso.empty:
-        df_peso["fecha_str"] = df_peso["fecha"].dt.strftime("%Y-%m-%d")
+        df_peso["fecha"] = pd.to_datetime(df_peso["fecha"], errors="coerce")
+        df_peso["peso_kg"] = pd.to_numeric(df_peso["peso_kg"], errors="coerce")
+        df_peso["imc"] = pd.to_numeric(df_peso["imc"], errors="coerce")
+        df_peso = df_peso.dropna(subset=["fecha", "peso_kg", "imc"]).sort_values("fecha", ascending=True)
 
-        valor_max = max(df_peso["peso_kg"].max(), df_peso["imc"].max())
-        valor_max = max(10, round(valor_max * 1.10, 1))
+        if not df_peso.empty:
+            df_peso["fecha_str"] = df_peso["fecha"].dt.strftime("%Y-%m-%d")
 
-        df_peso_long = df_peso.melt(
-            id_vars=["fecha_str"],
-            value_vars=["peso_kg", "imc"],
-            var_name="variable",
-            value_name="valor"
-        )
+            valor_max = max(df_peso["peso_kg"].max(), df_peso["imc"].max())
+            valor_max = max(10, round(valor_max * 1.10, 1))
 
-        grafico_doble = (
-            alt.Chart(df_peso_long)
-            .mark_line(point=True)
-            .encode(
-                x=alt.X("fecha_str:O", title="Fecha", axis=alt.Axis(labelFontSize=12, titleFontSize=14)),
-                y=alt.Y(
-                    "valor:Q",
-                    title="Valor",
-                    scale=alt.Scale(domain=[0, valor_max], nice=False, zero=True),
-                    axis=alt.Axis(labelFontSize=12, titleFontSize=14)
-                ),
-                color=alt.Color("variable:N", title="Serie"),
-                tooltip=[
-                    alt.Tooltip("fecha_str:O", title="Fecha"),
-                    alt.Tooltip("variable:N", title="Serie"),
-                    alt.Tooltip("valor:Q", title="Valor", format=".2f")
-                ]
+            df_peso_long = df_peso.melt(
+                id_vars=["fecha_str"],
+                value_vars=["peso_kg", "imc"],
+                var_name="variable",
+                value_name="valor"
             )
-            .properties(height=350)
-        )
 
-        col_g1, col_g2, col_g3 = st.columns([1,6,1])
-        with col_g2:
-            st.altair_chart(grafico_doble, use_container_width=True)
-    else:
-        st.info("Sin datos válidos de peso / IMC.")
-else:
-    st.info("Sin datos de peso / IMC.")
-
-st.divider()
-st.markdown("### Evaluación funcional")
-
-with st.container(border=True):
-    sexo_paciente = str(paciente_actual.get("sexo", "")).strip().lower() if paciente_actual else ""
-    sexo = "Mujer" if sexo_paciente == "mujer" else "Hombre"
-    edad_real = calcular_edad_desde_fecha(paciente_actual.get("fecha_nacimiento")) if paciente_actual else 0
-    talla_m_paciente = paciente_actual.get("talla_m") if paciente_actual else None
-    altura_ref_caminata = obtener_altura_referencia_caminata(talla_m_paciente)
-
-    prueba = st.selectbox(
-        "Seleccionar prueba",
-        ["Caminata 6 minutos", "Prensión manual", "Levantarse de la silla"],
-        key="selector_prueba"
-    )
-
-    st.write(f"**Sexo del paciente:** {sexo}")
-    st.write(f"**Edad del paciente:** {edad_real} años")
-    if talla_m_paciente is not None:
-        st.write(f"**Talla del paciente:** {float(talla_m_paciente):.2f} m")
-    else:
-        st.write("**Talla del paciente:** -")
-
-    valor_medido = 0.0
-    altura = None
-
-    if prueba == "Caminata 6 minutos":
-        altura = altura_ref_caminata
-        st.write(f"**Altura de referencia aplicada:** {altura_ref_caminata if altura_ref_caminata is not None else '-'} cm")
-        if 40 <= edad_real <= 80:
-            edad_ref_preview = min([40, 50, 60, 70, 80], key=lambda x: abs(x - edad_real))
-            st.write(f"**Edad de referencia aplicada:** {edad_ref_preview} años")
-        else:
-            st.write("**Edad de referencia aplicada:** fuera del rango validado")
-
-        valor_medido = st.number_input(
-            "Distancia caminada (metros)",
-            min_value=0.0,
-            max_value=2000.0,
-            step=1.0,
-            format="%.2f",
-            key="valor_caminata"
-        )
-
-    elif prueba == "Prensión manual":
-        if 20 <= edad_real <= 100:
-            st.write(f"**Grupo etario aplicado:** {grupo_edad_prension(edad_real)}")
-        else:
-            st.write("**Grupo etario aplicado:** fuera del rango validado")
-
-        valor_medido = st.number_input(
-            "Fuerza de prensión (kg)",
-            min_value=0.0,
-            max_value=100.0,
-            step=0.1,
-            format="%.1f",
-            key="valor_prension"
-        )
-
-    elif prueba == "Levantarse de la silla":
-        grupo_preview = grupo_edad_silla(edad_real)
-        st.write(f"**Grupo etario aplicado:** {grupo_preview if grupo_preview is not None else 'No validado (< 65 años)'}")
-
-        valor_medido = st.number_input(
-            "Cantidad de repeticiones",
-            min_value=0.0,
-            max_value=60.0,
-            step=1.0,
-            format="%.0f",
-            key="valor_silla"
-        )
-
-    percentil, clasificacion, referencia_p50, referencia_altura, referencia_edad = calcular_resultado(
-        prueba=prueba,
-        sexo=sexo,
-        edad=edad_real,
-        altura=altura,
-        valor_medido=valor_medido
-    )
-
-    if valor_medido > 0:
-        color = color_clasificacion(clasificacion)
-
-        st.markdown(
-            f"""
-            <div style="
-                background-color:{color};
-                color:white;
-                padding:10px 12px;
-                border-radius:8px;
-                text-align:center;
-                font-size:18px;
-                font-weight:600;
-                margin-top:18px;
-                margin-bottom:10px;
-            ">
-                {clasificacion}
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-        st.markdown(
-            f"""
-            <div style="
-                background-color:#dff0e6;
-                color:#1b5e20;
-                padding:8px 12px;
-                border-radius:8px;
-                font-size:15px;
-                margin-bottom:14px;
-            ">
-                Percentil estimado: <b>{f'P{percentil}' if percentil is not None else '-'}</b>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-        st.write(f"**Rango percentilar:** {rango_percentilar(percentil)}")
-        st.write(f"**Referencia P50:** {referencia_p50}")
-
-        if referencia_altura != "-":
-            st.write(f"**Referencia de altura:** {referencia_altura}")
-
-        if referencia_edad != "-":
-            st.write(f"**Referencia etaria:** {referencia_edad}")
-
-        st.write(f"**Interpretación clínica:** {interpretacion_clinica(clasificacion)}")
-    else:
-        st.info("Ingresá el valor logrado para calcular el percentil y la clasificación.")
-
-    if st.button("Guardar evaluación", key="btn_guardar_evaluacion"):
-        if not paciente_nombre:
-            st.warning("Seleccioná un paciente antes de guardar.")
-        elif valor_medido <= 0:
-            st.warning("Ingresá un valor logrado mayor a 0.")
-        elif percentil is None:
-            st.warning(referencia_edad if referencia_edad not in ["-", None, ""] else "No se pudo calcular el percentil con las tablas validadas.")
-        else:
-            try:
-                guardar_evaluacion(
-                    paciente_id=paciente_id,
-                    paciente_nombre=paciente_nombre,
-                    sexo=sexo,
-                    edad=edad_real,
-                    prueba=prueba,
-                    valor_medido=valor_medido,
-                    percentil=percentil,
-                    clasificacion=clasificacion
+            grafico_doble = (
+                alt.Chart(df_peso_long)
+                .mark_line(point=True)
+                .encode(
+                    x=alt.X("fecha_str:O", title="Fecha", axis=alt.Axis(labelFontSize=12, titleFontSize=14)),
+                    y=alt.Y(
+                        "valor:Q",
+                        title="Valor",
+                        scale=alt.Scale(domain=[0, valor_max], nice=False, zero=True),
+                        axis=alt.Axis(labelFontSize=12, titleFontSize=14)
+                    ),
+                    color=alt.Color("variable:N", title="Serie", scale=alt.Scale(range=["#0f7c7e", "#8db52a"])),
+                    tooltip=[
+                        alt.Tooltip("fecha_str:O", title="Fecha"),
+                        alt.Tooltip("variable:N", title="Serie"),
+                        alt.Tooltip("valor:Q", title="Valor", format=".2f")
+                    ]
                 )
-                st.success("Evaluación guardada correctamente.")
+                .properties(height=350)
+            )
+
+            col_g1, col_g2, col_g3 = st.columns([1,6,1])
+            with col_g2:
+                st.altair_chart(grafico_doble, width="stretch")
+        else:
+            st.info("Sin datos válidos de peso / IMC.")
+    else:
+        st.info("Sin datos de peso / IMC.")
+
+with tab_funcional:
+
+    with st.container(border=True, key="tarjeta_6"):
+        sexo_paciente = str(paciente_actual.get("sexo", "")).strip().lower() if paciente_actual else ""
+        sexo = "Mujer" if sexo_paciente == "mujer" else "Hombre"
+        edad_real = calcular_edad_desde_fecha(paciente_actual.get("fecha_nacimiento")) if paciente_actual else 0
+        talla_m_paciente = paciente_actual.get("talla_m") if paciente_actual else None
+        altura_ref_caminata = obtener_altura_referencia_caminata(talla_m_paciente)
+
+        prueba = st.selectbox(
+            "Seleccionar prueba",
+            ["Caminata 6 minutos", "Prensión manual", "Levantarse de la silla"],
+            key="selector_prueba"
+        )
+
+        st.write(f"**Sexo del paciente:** {sexo}")
+        st.write(f"**Edad del paciente:** {edad_real} años")
+        if talla_m_paciente is not None:
+            st.write(f"**Talla del paciente:** {float(talla_m_paciente):.2f} m")
+        else:
+            st.write("**Talla del paciente:** -")
+
+        valor_medido = 0.0
+        altura = None
+
+        if prueba == "Caminata 6 minutos":
+            altura = altura_ref_caminata
+            st.write(f"**Altura de referencia aplicada:** {altura_ref_caminata if altura_ref_caminata is not None else '-'} cm")
+            if 40 <= edad_real <= 80:
+                edad_ref_preview = min([40, 50, 60, 70, 80], key=lambda x: abs(x - edad_real))
+                st.write(f"**Edad de referencia aplicada:** {edad_ref_preview} años")
+            else:
+                st.write("**Edad de referencia aplicada:** fuera del rango validado")
+
+            valor_medido = st.number_input(
+                "Distancia caminada (metros)",
+                min_value=0.0,
+                max_value=2000.0,
+                step=1.0,
+                format="%.2f",
+                key="valor_caminata"
+            )
+
+        elif prueba == "Prensión manual":
+            if 20 <= edad_real <= 100:
+                st.write(f"**Grupo etario aplicado:** {grupo_edad_prension(edad_real)}")
+            else:
+                st.write("**Grupo etario aplicado:** fuera del rango validado")
+
+            valor_medido = st.number_input(
+                "Fuerza de prensión (kg)",
+                min_value=0.0,
+                max_value=100.0,
+                step=0.1,
+                format="%.1f",
+                key="valor_prension"
+            )
+
+        elif prueba == "Levantarse de la silla":
+            grupo_preview = grupo_edad_silla(edad_real)
+            st.write(f"**Grupo etario aplicado:** {grupo_preview if grupo_preview is not None else 'No validado (< 65 años)'}")
+
+            valor_medido = st.number_input(
+                "Cantidad de repeticiones",
+                min_value=0.0,
+                max_value=60.0,
+                step=1.0,
+                format="%.0f",
+                key="valor_silla"
+            )
+
+        percentil, clasificacion, referencia_p50, referencia_altura, referencia_edad = calcular_resultado(
+            prueba=prueba,
+            sexo=sexo,
+            edad=edad_real,
+            altura=altura,
+            valor_medido=valor_medido
+        )
+
+        if valor_medido > 0:
+            color = color_clasificacion(clasificacion)
+
+            st.markdown(
+                f"""
+                <div style="
+                    background-color:{color};
+                    color:white;
+                    padding:10px 12px;
+                    border-radius:8px;
+                    text-align:center;
+                    font-size:18px;
+                    font-weight:600;
+                    margin-top:18px;
+                    margin-bottom:10px;
+                ">
+                    {clasificacion}
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
+            st.markdown(
+                f"""
+                <div style="
+                    background-color:#dff0e6;
+                    color:#1b5e20;
+                    padding:8px 12px;
+                    border-radius:8px;
+                    font-size:15px;
+                    margin-bottom:14px;
+                ">
+                    Percentil estimado: <b>{f'P{percentil}' if percentil is not None else '-'}</b>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
+            st.write(f"**Rango percentilar:** {rango_percentilar(percentil)}")
+            st.write(f"**Referencia P50:** {referencia_p50}")
+
+            if referencia_altura != "-":
+                st.write(f"**Referencia de altura:** {referencia_altura}")
+
+            if referencia_edad != "-":
+                st.write(f"**Referencia etaria:** {referencia_edad}")
+
+            st.write(f"**Interpretación clínica:** {interpretacion_clinica(clasificacion)}")
+        else:
+            st.info("Ingresá el valor logrado para calcular el percentil y la clasificación.")
+
+        if st.button("Guardar evaluación", key="btn_guardar_evaluacion", type="primary"):
+            if not paciente_nombre:
+                st.warning("Seleccioná un paciente antes de guardar.")
+            elif valor_medido <= 0:
+                st.warning("Ingresá un valor logrado mayor a 0.")
+            elif percentil is None:
+                st.warning(referencia_edad if referencia_edad not in ["-", None, ""] else "No se pudo calcular el percentil con las tablas validadas.")
+            else:
+                try:
+                    guardar_evaluacion(
+                        paciente_id=paciente_id,
+                        paciente_nombre=paciente_nombre,
+                        sexo=sexo,
+                        edad=edad_real,
+                        prueba=prueba,
+                        valor_medido=valor_medido,
+                        percentil=percentil,
+                        clasificacion=clasificacion
+                    )
+                    st.success("Evaluación guardada correctamente.")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Error al guardar: {e}")
+
+
+    st.markdown("#### Historial funcional")
+
+    df_historial = df_eval_export.copy()
+
+    if not df_historial.empty:
+        filtro_historial_global = st.selectbox(
+            "Filtrar historial por prueba",
+            options=["Todas", "Caminata 6 minutos", "Prensión manual", "Levantarse de la silla"],
+            index=0,
+            key="filtro_historial_prueba"
+        )
+
+        prueba_filtro = filtro_historial_global
+
+        if prueba_filtro == "Todas":
+            df_historial_filtrado = df_historial.copy()
+        else:
+            df_historial_filtrado = df_historial[
+                df_historial["prueba"].astype(str).str.strip() == prueba_filtro
+            ].copy()
+
+        columnas_mostrar = ["id", "fecha", "prueba", "valor_medido", "percentil", "clasificacion"]
+        columnas_existentes = [c for c in columnas_mostrar if c in df_historial_filtrado.columns]
+
+        df_historial_mostrar = df_historial_filtrado[columnas_existentes].copy()
+
+        if "fecha" in df_historial_mostrar.columns:
+            df_historial_mostrar["fecha"] = pd.to_datetime(
+                df_historial_mostrar["fecha"],
+                errors="coerce"
+            ).dt.strftime("%Y-%m-%d")
+
+        df_historial_mostrar = df_historial_mostrar.sort_values(by="fecha", ascending=False)
+
+        with st.container(key="tabla_historial_funcional"):
+            h1, h2, h3, h4, h5, h6 = st.columns([1, 2, 1, 1, 1, 0.5])
+            h1.markdown("**Fecha**")
+            h2.markdown("**Prueba**")
+            h3.markdown("**Valor**")
+            h4.markdown("**Percentil**")
+            h5.markdown("**Clasificación**")
+
+
+            for _, row in df_historial_mostrar.iterrows():
+                c1, c2, c3, c4, c5, c6 = st.columns([1, 2, 1, 1, 1, 0.5])
+
+                c1.write(row.get("fecha", ""))
+                c2.write(row.get("prueba", ""))
+                c3.write(row.get("valor_medido", ""))
+                c4.write(row.get("percentil", ""))
+                c5.write(row.get("clasificacion", ""))
+
+                if c6.button("🗑", key=f"del_{row['id']}"):
+                    try:
+                        eliminar_evaluacion(row["id"])
+                        st.success("Evaluación eliminada.")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Error al eliminar: {e}")
+
+        st.markdown("#### Evolución del percentil funcional")
+
+        df_graf_base = df_eval_export.copy()
+
+        if not df_graf_base.empty and {"fecha", "percentil", "prueba", "clasificacion"}.issubset(df_graf_base.columns):
+            df_graf_base["fecha"] = pd.to_datetime(df_graf_base["fecha"], errors="coerce")
+            df_graf_base["percentil"] = pd.to_numeric(df_graf_base["percentil"], errors="coerce")
+            df_graf_base["prueba"] = df_graf_base["prueba"].astype(str).str.strip()
+            df_graf_base["clasificacion"] = df_graf_base["clasificacion"].astype(str).str.strip()
+            df_graf_base = df_graf_base.dropna(subset=["fecha", "percentil", "prueba"])
+
+            filtro_historial = st.session_state.get("filtro_historial_prueba", "Todas")
+            opciones_prueba = ["Caminata 6 minutos", "Prensión manual", "Levantarse de la silla"]
+
+            if filtro_historial != "Todas":
+                prueba_grafico = filtro_historial
+                st.markdown(f"**Prueba para gráfico:** {prueba_grafico}")
+            else:
+                prueba_grafico = st.selectbox(
+                    "Prueba para gráfico",
+                    options=opciones_prueba,
+                    key="selector_grafico_prueba"
+                )
+
+            df_prueba = df_graf_base[df_graf_base["prueba"] == prueba_grafico].copy()
+
+            if not df_prueba.empty:
+                df_prueba = (
+                    df_prueba.sort_values("fecha")
+                    .groupby("fecha", as_index=False)
+                    .agg({
+                        "percentil": "mean",
+                        "clasificacion": "last"
+                    })
+                )
+
+                df_prueba["fecha_str"] = df_prueba["fecha"].dt.strftime("%Y-%m-%d")
+                df_prueba["Etiqueta"] = df_prueba["percentil"].apply(lambda x: f"P{round(x, 1)}")
+
+                dominio_x = df_prueba["fecha_str"].tolist()
+
+                linea_p50_df = pd.DataFrame({
+                    "fecha_str": dominio_x,
+                    "p50": [50] * len(dominio_x)
+                })
+
+                linea_p50 = alt.Chart(linea_p50_df).mark_line(strokeDash=[6, 4]).encode(
+                    x=alt.X("fecha_str:O", title="Fecha", sort=dominio_x),
+                    y=alt.Y(
+                        "p50:Q",
+                        title="Percentil",
+                        scale=alt.Scale(domain=[0, 100], nice=False, zero=True)
+                    ),
+                    tooltip=[alt.Tooltip("p50:Q", title="Referencia", format=".0f")]
+                )
+
+                linea = alt.Chart(df_prueba).mark_line().encode(
+                    x=alt.X("fecha_str:O", title="Fecha", sort=dominio_x),
+                    y=alt.Y(
+                        "percentil:Q",
+                        title="Percentil",
+                        scale=alt.Scale(domain=[0, 100], nice=False, zero=True)
+                    ),
+                    tooltip=[
+                        alt.Tooltip("fecha_str:O", title="Fecha"),
+                        alt.Tooltip("percentil:Q", title="Percentil", format=".1f"),
+                        alt.Tooltip("clasificacion:N", title="Clasificación")
+                    ]
+                )
+
+                puntos = alt.Chart(df_prueba).mark_circle(size=110).encode(
+                    x=alt.X("fecha_str:O", sort=dominio_x),
+                    y=alt.Y(
+                        "percentil:Q",
+                        scale=alt.Scale(domain=[0, 100], nice=False, zero=True)
+                    ),
+                    color=alt.Color(
+                        "clasificacion:N",
+                        title="Clasificación",
+                        scale=alt.Scale(
+                            domain=["Muy bajo", "Bajo", "Ligeramente bajo", "Normal", "Bueno", "Muy bueno"],
+                            range=["#d32f2f", "#f57c00", "#fbc02d", "#388e3c", "#1976d2", "#00796b"]
+                        )
+                    ),
+                    tooltip=[
+                        alt.Tooltip("fecha_str:O", title="Fecha"),
+                        alt.Tooltip("percentil:Q", title="Percentil", format=".1f"),
+                        alt.Tooltip("clasificacion:N", title="Clasificación")
+                    ]
+                )
+
+                etiquetas = alt.Chart(df_prueba).mark_text(
+                    dy=-12,
+                    fontSize=12
+                ).encode(
+                    x=alt.X("fecha_str:O", sort=dominio_x),
+                    y=alt.Y(
+                        "percentil:Q",
+                        scale=alt.Scale(domain=[0, 100], nice=False, zero=True)
+                    ),
+                    text="Etiqueta:N"
+                )
+
+                grafico = (linea_p50 + linea + puntos + etiquetas).properties(height=280)
+                st.altair_chart(grafico, width="stretch")
+            else:
+                st.info("Sin datos funcionales para esa prueba.")
+        else:
+            st.info("Sin historial funcional para graficar.")
+    else:
+        st.info("Sin historial funcional.")
+
+with tab_corporal:
+
+    with st.container(border=True, key="tarjeta_7"):
+        if ficha["talla_m"] is None or float(ficha["talla_m"]) <= 0:
+            st.warning("Para cargar composición corporal primero hay que tener una talla válida en el paciente.")
+        else:
+            sexo_corporal = str(ficha["sexo"]).strip().lower()
+
+            col_c1, col_c2 = st.columns(2)
+
+            with col_c1:
+                fecha_inbody = st.date_input("Fecha estudio", value=date.today(), key=f"inbody_fecha_{paciente_id}")
+                peso_inbody = st.number_input("Peso (kg)", min_value=0.0, max_value=300.0, step=0.1, key=f"inbody_peso_{paciente_id}")
+                imc_inbody_calc = round(float(peso_inbody) / (float(ficha["talla_m"]) ** 2), 2) if peso_inbody and ficha["talla_m"] else 0.0
+                st.markdown(f"**IMC calculado:** {imc_inbody_calc:.2f}")
+                grasa_pct = st.number_input("% grasa corporal", min_value=0.0, max_value=80.0, step=0.1, key=f"inbody_grasa_{paciente_id}")
+
+            with col_c2:
+                masa_muscular = st.number_input("Masa muscular (kg)", min_value=0.0, max_value=100.0, step=0.1, key=f"inbody_musculo_{paciente_id}")
+                agua_pct = st.number_input("% agua corporal", min_value=0.0, max_value=100.0, step=0.1, key=f"inbody_agua_{paciente_id}")
+                grasa_visceral = st.number_input("Grasa visceral", min_value=0.0, max_value=30.0, step=0.1, key=f"inbody_visceral_{paciente_id}")
+                metabolismo = st.number_input("Metabolismo basal", min_value=0.0, max_value=4000.0, step=10.0, key=f"inbody_metabolismo_{paciente_id}")
+
+            observaciones_inbody = st.text_area("Observaciones", key=f"inbody_obs_{paciente_id}", height=80)
+
+            resultado_corporal = evaluar_perfil_morfofuncional(
+                sexo=sexo_corporal,
+                peso_kg=peso_inbody,
+                talla_m=ficha["talla_m"],
+                grasa_pct=grasa_pct,
+                masa_muscular_kg=masa_muscular,
+                agua_pct=agua_pct,
+                grasa_visceral=grasa_visceral
+            )
+
+            bg_estado, fg_estado = color_estado_corporal(resultado_corporal["estado"])
+
+            st.markdown(
+                f"""
+                <div class="result-card" style="background-color:{bg_estado}; color:{fg_estado};">
+                    Diagnóstico corporal: {resultado_corporal["estado"]}
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
+            col_r1, col_r2, col_r3 = st.columns(3)
+            with col_r1:
+                st.write(f"**IMC:** {resultado_corporal['imc'] if resultado_corporal['imc'] is not None else '-'}")
+                st.write(f"**Clasificación IMC:** {resultado_corporal['clasif_imc']}")
+                st.write(f"**% grasa:** {resultado_corporal['clasif_grasa']}")
+
+            with col_r2:
+                st.write(f"**% agua corporal:** {resultado_corporal['clasif_agua']}")
+                st.write(f"**Grasa visceral:** {resultado_corporal['clasif_visceral']}")
+                st.write(f"**Músculo relativo %:** {resultado_corporal['musculo_rel_pct'] if resultado_corporal['musculo_rel_pct'] is not None else '-'}")
+
+            with col_r3:
+                st.write(f"**Clasificación muscular:** {resultado_corporal['clasif_musculo']}")
+                st.write(f"**Metabolismo basal:** {metabolismo if metabolismo is not None else '-'}")
+                st.write(f"**Sexo de referencia:** {sexo_corporal.capitalize() if sexo_corporal else '-'}")
+
+            motivos_texto = resultado_corporal["motivos"] if resultado_corporal["motivos"] else ["Sin hallazgos relevantes"]
+            motivos_html = "".join([f"<li>{m}</li>" for m in motivos_texto])
+
+            st.markdown(
+                f"""
+                <div class="motivo-box">
+                    <b>Motivos:</b>
+                    <ul style="margin-top:8px; margin-bottom:0;">
+                        {motivos_html}
+                    </ul>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
+            st.markdown(
+                f"""
+                <div class="reco-box">
+                    <b>Sugerencia:</b><br>
+                    {resultado_corporal["recomendacion"]}
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
+            bc1, bc2 = st.columns(2)
+
+            with bc1:
+                if st.button("Guardar composición corporal", key=f"guardar_inbody_{paciente_id}", type="primary"):
+                    try:
+                        guardar_inbody(
+                            paciente_id=paciente_id,
+                            fecha_estudio=fecha_inbody,
+                            peso_kg=peso_inbody,
+                            talla_m=ficha["talla_m"],
+                            grasa_corporal_pct=grasa_pct,
+                            masa_muscular_kg=masa_muscular,
+                            agua_corporal_pct=agua_pct,
+                            grasa_visceral=grasa_visceral,
+                            metabolismo_basal=metabolismo,
+                            observaciones=observaciones_inbody
+                        )
+                        st.success("Composición corporal guardada correctamente")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Error al guardar composición corporal: {e}")
+
+            with bc2:
+                if st.button(
+                    "Borrar última composición",
+                    key=f"btn_borrar_ultimo_inbody_{paciente_id}",
+                    disabled=ultimo_id_inbody is None
+                ):
+                    try:
+                        eliminar_registro_corporal(ultimo_id_inbody)
+                        st.success("Último registro corporal eliminado.")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Error al borrar última composición: {e}")
+
+    # =========================================================
+    # MEDICACIÓN
+    # =========================================================
+
+
+    st.markdown("#### Historial corporal")
+
+    df_inbody = df_inbody_export.copy()
+    if not df_inbody.empty:
+        df_inbody = enriquecer_historial_corporal(
+            df_inbody,
+            str(ficha["sexo"]).strip().lower(),
+            ficha["talla_m"]
+        )
+        df_inbody["fecha"] = pd.to_datetime(df_inbody["fecha"], errors="coerce")
+        df_inbody = df_inbody.dropna(subset=["fecha"]).sort_values("fecha", ascending=False)
+
+        with st.container(key="tabla_historial_corporal"):
+            h1, h2, h3, h4, h5, h6, h7 = st.columns([1.2, 1, 0.8, 1, 1, 1.8, 0.5])
+            h1.markdown("**Fecha**")
+            h2.markdown("**Peso**")
+            h3.markdown("**IMC**")
+            h4.markdown("**% Grasa**")
+            h5.markdown("**Músculo**")
+            h6.markdown("**Diagnóstico**")
+
+
+            for _, row in df_inbody.iterrows():
+                c1, c2, c3, c4, c5, c6, c7 = st.columns([1.2, 1, 0.8, 1, 1, 1.8, 0.5])
+
+                fecha_txt = row["fecha"].strftime("%Y-%m-%d") if pd.notna(row.get("fecha")) else ""
+                peso_txt = f"{float(row['peso_kg']):.1f}" if pd.notna(row.get("peso_kg")) else ""
+                imc_txt = f"{float(row['imc']):.2f}" if pd.notna(row.get("imc")) else ""
+                grasa_txt = f"{float(row['grasa_corporal_pct']):.1f}" if pd.notna(row.get("grasa_corporal_pct")) else ""
+                musculo_txt = f"{float(row['masa_muscular_kg']):.1f}" if pd.notna(row.get("masa_muscular_kg")) else ""
+                diagnostico_txt = str(row.get("diagnostico_corporal", ""))
+
+                c1.write(fecha_txt)
+                c2.write(peso_txt)
+                c3.write(imc_txt)
+                c4.write(grasa_txt)
+                c5.write(musculo_txt)
+                c6.write(diagnostico_txt)
+
+                if c7.button("🗑", key=f"del_inbody_{row['id']}"):
+                    try:
+                        eliminar_registro_corporal(row["id"])
+                        st.success("Registro corporal eliminado.")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Error al eliminar registro corporal: {e}")
+    else:
+        st.info("Sin historial corporal.")
+
+with tab_medicacion:
+
+    with st.container(border=True, key="tarjeta_8"):
+        fecha_cambio = st.date_input(
+            "Fecha de cambio",
+            value=date.today(),
+            key=f"med_fecha_{paciente_id}"
+        )
+
+        col_m1, col_m2 = st.columns(2)
+
+        with col_m1:
+            droga = st.text_input("Droga", key=f"med_droga_{paciente_id}")
+            dosis = st.number_input(
+                "Dosis",
+                min_value=0.0,
+                max_value=99999.0,
+                step=0.1,
+                format="%.2f",
+                key=f"med_dosis_{paciente_id}"
+            )
+            unidad = st.text_input(
+                "Unidad",
+                placeholder="mg / mcg / ml / comprimidos",
+                key=f"med_unidad_{paciente_id}"
+            )
+
+        with col_m2:
+            frecuencia = st.text_input(
+                "Frecuencia",
+                placeholder="Cada 24 h / Cada 12 h",
+                key=f"med_frecuencia_{paciente_id}"
+            )
+            via_administracion = st.selectbox(
+                "Vía de administración",
+                ["Oral", "Subcutánea", "Intravenosa", "Intramuscular", "Tópica", "Inhalatoria", "Otra"],
+                key=f"med_via_{paciente_id}"
+            )
+            estado_medicacion = st.selectbox(
+                "Estado",
+                ["Activa", "Modificada", "Suspendida"],
+                key=f"med_estado_{paciente_id}"
+            )
+
+        observaciones_medicacion = st.text_area(
+            "Observaciones",
+            key=f"med_obs_{paciente_id}",
+            height=80
+        )
+
+        if st.button("Guardar medicación", key=f"btn_guardar_medicacion_{paciente_id}", type="primary"):
+            try:
+                guardar_medicacion(
+                    paciente_id=paciente_id,
+                    fecha_cambio=fecha_cambio,
+                    droga=droga,
+                    dosis=dosis,
+                    unidad=unidad,
+                    frecuencia=frecuencia,
+                    via_administracion=via_administracion,
+                    estado=estado_medicacion,
+                    observaciones=observaciones_medicacion
+                )
+                st.success("Medicación guardada correctamente.")
                 st.rerun()
             except Exception as e:
-                st.error(f"Error al guardar: {e}")
+                st.error(f"Error al guardar medicación: {e}")
 
+        st.markdown("#### Historial de medicación")
 
-st.markdown("#### Historial funcional")
+        df_medicacion = df_medicacion_export.copy()
 
-df_historial = df_eval_export.copy()
+        if not df_medicacion.empty:
+            if "fecha_cambio" in df_medicacion.columns:
+                df_medicacion["fecha_cambio"] = pd.to_datetime(df_medicacion["fecha_cambio"], errors="coerce")
+                df_medicacion = df_medicacion.sort_values("fecha_cambio", ascending=False)
+                df_medicacion["fecha_cambio"] = df_medicacion["fecha_cambio"].dt.strftime("%Y-%m-%d")
 
-if not df_historial.empty:
-    filtro_historial_global = st.selectbox(
-        "Filtrar historial por prueba",
-        options=["Todas", "Caminata 6 minutos", "Prensión manual", "Levantarse de la silla"],
-        index=0,
-        key="filtro_historial_prueba"
-    )
+            columnas_medicacion = [
+                "fecha_cambio",
+                "droga",
+                "dosis",
+                "unidad",
+                "frecuencia",
+                "via_administracion",
+                "estado",
+                "observaciones"
+            ]
+            columnas_medicacion = [c for c in columnas_medicacion if c in df_medicacion.columns]
 
-    prueba_filtro = filtro_historial_global
-
-    if prueba_filtro == "Todas":
-        df_historial_filtrado = df_historial.copy()
-    else:
-        df_historial_filtrado = df_historial[
-            df_historial["prueba"].astype(str).str.strip() == prueba_filtro
-        ].copy()
-
-    columnas_mostrar = ["id", "fecha", "prueba", "valor_medido", "percentil", "clasificacion"]
-    columnas_existentes = [c for c in columnas_mostrar if c in df_historial_filtrado.columns]
-
-    df_historial_mostrar = df_historial_filtrado[columnas_existentes].copy()
-
-    if "fecha" in df_historial_mostrar.columns:
-        df_historial_mostrar["fecha"] = pd.to_datetime(
-            df_historial_mostrar["fecha"],
-            errors="coerce"
-        ).dt.strftime("%Y-%m-%d")
-
-    df_historial_mostrar = df_historial_mostrar.sort_values(by="fecha", ascending=False)
-
-    with st.container(key="tabla_historial_funcional"):
-        h1, h2, h3, h4, h5, h6 = st.columns([1, 2, 1, 1, 1, 0.5])
-        h1.markdown("**Fecha**")
-        h2.markdown("**Prueba**")
-        h3.markdown("**Valor**")
-        h4.markdown("**Percentil**")
-        h5.markdown("**Clasificación**")
-
-
-        for _, row in df_historial_mostrar.iterrows():
-            c1, c2, c3, c4, c5, c6 = st.columns([1, 2, 1, 1, 1, 0.5])
-
-            c1.write(row.get("fecha", ""))
-            c2.write(row.get("prueba", ""))
-            c3.write(row.get("valor_medido", ""))
-            c4.write(row.get("percentil", ""))
-            c5.write(row.get("clasificacion", ""))
-
-            if c6.button("🗑", key=f"del_{row['id']}"):
-                try:
-                    eliminar_evaluacion(row["id"])
-                    st.success("Evaluación eliminada.")
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"Error al eliminar: {e}")
-
-    st.markdown("#### Evolución del percentil funcional")
-
-    df_graf_base = df_eval_export.copy()
-
-    if not df_graf_base.empty and {"fecha", "percentil", "prueba", "clasificacion"}.issubset(df_graf_base.columns):
-        df_graf_base["fecha"] = pd.to_datetime(df_graf_base["fecha"], errors="coerce")
-        df_graf_base["percentil"] = pd.to_numeric(df_graf_base["percentil"], errors="coerce")
-        df_graf_base["prueba"] = df_graf_base["prueba"].astype(str).str.strip()
-        df_graf_base["clasificacion"] = df_graf_base["clasificacion"].astype(str).str.strip()
-        df_graf_base = df_graf_base.dropna(subset=["fecha", "percentil", "prueba"])
-
-        filtro_historial = st.session_state.get("filtro_historial_prueba", "Todas")
-        opciones_prueba = ["Caminata 6 minutos", "Prensión manual", "Levantarse de la silla"]
-
-        if filtro_historial != "Todas":
-            prueba_grafico = filtro_historial
-            st.markdown(f"**Prueba para gráfico:** {prueba_grafico}")
+            st.dataframe(
+                df_medicacion[columnas_medicacion],
+                width="stretch",
+                hide_index=True,
+                height=220
+            )
         else:
-            prueba_grafico = st.selectbox(
-                "Prueba para gráfico",
-                options=opciones_prueba,
-                key="selector_grafico_prueba"
-            )
+            st.info("Sin historial de medicación.")
 
-        df_prueba = df_graf_base[df_graf_base["prueba"] == prueba_grafico].copy()
-
-        if not df_prueba.empty:
-            df_prueba = (
-                df_prueba.sort_values("fecha")
-                .groupby("fecha", as_index=False)
-                .agg({
-                    "percentil": "mean",
-                    "clasificacion": "last"
-                })
-            )
-
-            df_prueba["fecha_str"] = df_prueba["fecha"].dt.strftime("%Y-%m-%d")
-            df_prueba["Etiqueta"] = df_prueba["percentil"].apply(lambda x: f"P{round(x, 1)}")
-
-            dominio_x = df_prueba["fecha_str"].tolist()
-
-            linea_p50_df = pd.DataFrame({
-                "fecha_str": dominio_x,
-                "p50": [50] * len(dominio_x)
-            })
-
-            linea_p50 = alt.Chart(linea_p50_df).mark_line(strokeDash=[6, 4]).encode(
-                x=alt.X("fecha_str:O", title="Fecha", sort=dominio_x),
-                y=alt.Y(
-                    "p50:Q",
-                    title="Percentil",
-                    scale=alt.Scale(domain=[0, 100], nice=False, zero=True)
-                ),
-                tooltip=[alt.Tooltip("p50:Q", title="Referencia", format=".0f")]
-            )
-
-            linea = alt.Chart(df_prueba).mark_line().encode(
-                x=alt.X("fecha_str:O", title="Fecha", sort=dominio_x),
-                y=alt.Y(
-                    "percentil:Q",
-                    title="Percentil",
-                    scale=alt.Scale(domain=[0, 100], nice=False, zero=True)
-                ),
-                tooltip=[
-                    alt.Tooltip("fecha_str:O", title="Fecha"),
-                    alt.Tooltip("percentil:Q", title="Percentil", format=".1f"),
-                    alt.Tooltip("clasificacion:N", title="Clasificación")
-                ]
-            )
-
-            puntos = alt.Chart(df_prueba).mark_circle(size=110).encode(
-                x=alt.X("fecha_str:O", sort=dominio_x),
-                y=alt.Y(
-                    "percentil:Q",
-                    scale=alt.Scale(domain=[0, 100], nice=False, zero=True)
-                ),
-                color=alt.Color(
-                    "clasificacion:N",
-                    title="Clasificación",
-                    scale=alt.Scale(
-                        domain=["Muy bajo", "Bajo", "Ligeramente bajo", "Normal", "Bueno", "Muy bueno"],
-                        range=["#d32f2f", "#f57c00", "#fbc02d", "#388e3c", "#1976d2", "#00796b"]
-                    )
-                ),
-                tooltip=[
-                    alt.Tooltip("fecha_str:O", title="Fecha"),
-                    alt.Tooltip("percentil:Q", title="Percentil", format=".1f"),
-                    alt.Tooltip("clasificacion:N", title="Clasificación")
-                ]
-            )
-
-            etiquetas = alt.Chart(df_prueba).mark_text(
-                dy=-12,
-                fontSize=12
-            ).encode(
-                x=alt.X("fecha_str:O", sort=dominio_x),
-                y=alt.Y(
-                    "percentil:Q",
-                    scale=alt.Scale(domain=[0, 100], nice=False, zero=True)
-                ),
-                text="Etiqueta:N"
-            )
-
-            grafico = (linea_p50 + linea + puntos + etiquetas).properties(height=280)
-            st.altair_chart(grafico, use_container_width=True)
-        else:
-            st.info("Sin datos funcionales para esa prueba.")
-    else:
-        st.info("Sin historial funcional para graficar.")
-else:
-    st.info("Sin historial funcional.")
-
-st.divider()
-st.markdown("### Composición corporal")
-
-with st.container(border=True):
-    if ficha["talla_m"] is None or float(ficha["talla_m"]) <= 0:
-        st.warning("Para cargar composición corporal primero hay que tener una talla válida en el paciente.")
-    else:
-        sexo_corporal = str(ficha["sexo"]).strip().lower()
-
-        col_c1, col_c2 = st.columns(2)
-
-        with col_c1:
-            fecha_inbody = st.date_input("Fecha estudio", value=date.today(), key=f"inbody_fecha_{paciente_id}")
-            peso_inbody = st.number_input("Peso (kg)", min_value=0.0, max_value=300.0, step=0.1, key=f"inbody_peso_{paciente_id}")
-            imc_inbody_calc = round(float(peso_inbody) / (float(ficha["talla_m"]) ** 2), 2) if peso_inbody and ficha["talla_m"] else 0.0
-            st.markdown(f"**IMC calculado:** {imc_inbody_calc:.2f}")
-            grasa_pct = st.number_input("% grasa corporal", min_value=0.0, max_value=80.0, step=0.1, key=f"inbody_grasa_{paciente_id}")
-
-        with col_c2:
-            masa_muscular = st.number_input("Masa muscular (kg)", min_value=0.0, max_value=100.0, step=0.1, key=f"inbody_musculo_{paciente_id}")
-            agua_pct = st.number_input("% agua corporal", min_value=0.0, max_value=100.0, step=0.1, key=f"inbody_agua_{paciente_id}")
-            grasa_visceral = st.number_input("Grasa visceral", min_value=0.0, max_value=30.0, step=0.1, key=f"inbody_visceral_{paciente_id}")
-            metabolismo = st.number_input("Metabolismo basal", min_value=0.0, max_value=4000.0, step=10.0, key=f"inbody_metabolismo_{paciente_id}")
-
-        observaciones_inbody = st.text_area("Observaciones", key=f"inbody_obs_{paciente_id}", height=80)
-
-        resultado_corporal = evaluar_perfil_morfofuncional(
-            sexo=sexo_corporal,
-            peso_kg=peso_inbody,
-            talla_m=ficha["talla_m"],
-            grasa_pct=grasa_pct,
-            masa_muscular_kg=masa_muscular,
-            agua_pct=agua_pct,
-            grasa_visceral=grasa_visceral
-        )
-
-        bg_estado, fg_estado = color_estado_corporal(resultado_corporal["estado"])
-
-        st.markdown(
-            f"""
-            <div class="result-card" style="background-color:{bg_estado}; color:{fg_estado};">
-                Diagnóstico corporal: {resultado_corporal["estado"]}
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-        col_r1, col_r2, col_r3 = st.columns(3)
-        with col_r1:
-            st.write(f"**IMC:** {resultado_corporal['imc'] if resultado_corporal['imc'] is not None else '-'}")
-            st.write(f"**Clasificación IMC:** {resultado_corporal['clasif_imc']}")
-            st.write(f"**% grasa:** {resultado_corporal['clasif_grasa']}")
-
-        with col_r2:
-            st.write(f"**% agua corporal:** {resultado_corporal['clasif_agua']}")
-            st.write(f"**Grasa visceral:** {resultado_corporal['clasif_visceral']}")
-            st.write(f"**Músculo relativo %:** {resultado_corporal['musculo_rel_pct'] if resultado_corporal['musculo_rel_pct'] is not None else '-'}")
-
-        with col_r3:
-            st.write(f"**Clasificación muscular:** {resultado_corporal['clasif_musculo']}")
-            st.write(f"**Metabolismo basal:** {metabolismo if metabolismo is not None else '-'}")
-            st.write(f"**Sexo de referencia:** {sexo_corporal.capitalize() if sexo_corporal else '-'}")
-
-        motivos_texto = resultado_corporal["motivos"] if resultado_corporal["motivos"] else ["Sin hallazgos relevantes"]
-        motivos_html = "".join([f"<li>{m}</li>" for m in motivos_texto])
-
-        st.markdown(
-            f"""
-            <div class="motivo-box">
-                <b>Motivos:</b>
-                <ul style="margin-top:8px; margin-bottom:0;">
-                    {motivos_html}
-                </ul>
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-        st.markdown(
-            f"""
-            <div class="reco-box">
-                <b>Sugerencia:</b><br>
-                {resultado_corporal["recomendacion"]}
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-        bc1, bc2 = st.columns(2)
-
-        with bc1:
-            if st.button("Guardar composición corporal", key=f"guardar_inbody_{paciente_id}"):
-                try:
-                    guardar_inbody(
-                        paciente_id=paciente_id,
-                        fecha_estudio=fecha_inbody,
-                        peso_kg=peso_inbody,
-                        talla_m=ficha["talla_m"],
-                        grasa_corporal_pct=grasa_pct,
-                        masa_muscular_kg=masa_muscular,
-                        agua_corporal_pct=agua_pct,
-                        grasa_visceral=grasa_visceral,
-                        metabolismo_basal=metabolismo,
-                        observaciones=observaciones_inbody
-                    )
-                    st.success("Composición corporal guardada correctamente")
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"Error al guardar composición corporal: {e}")
-
-        with bc2:
-            if st.button(
-                "Borrar última composición",
-                key=f"btn_borrar_ultimo_inbody_{paciente_id}",
-                disabled=ultimo_id_inbody is None
-            ):
-                try:
-                    eliminar_registro_corporal(ultimo_id_inbody)
-                    st.success("Último registro corporal eliminado.")
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"Error al borrar última composición: {e}")
-
-# =========================================================
-# MEDICACIÓN
-# =========================================================
-
-
-st.markdown("#### Historial corporal")
-
-df_inbody = df_inbody_export.copy()
-if not df_inbody.empty:
-    df_inbody = enriquecer_historial_corporal(
-        df_inbody,
-        str(ficha["sexo"]).strip().lower(),
-        ficha["talla_m"]
-    )
-    df_inbody["fecha"] = pd.to_datetime(df_inbody["fecha"], errors="coerce")
-    df_inbody = df_inbody.dropna(subset=["fecha"]).sort_values("fecha", ascending=False)
-
-    with st.container(key="tabla_historial_corporal"):
-        h1, h2, h3, h4, h5, h6, h7 = st.columns([1.2, 1, 0.8, 1, 1, 1.8, 0.5])
-        h1.markdown("**Fecha**")
-        h2.markdown("**Peso**")
-        h3.markdown("**IMC**")
-        h4.markdown("**% Grasa**")
-        h5.markdown("**Músculo**")
-        h6.markdown("**Diagnóstico**")
-
-
-        for _, row in df_inbody.iterrows():
-            c1, c2, c3, c4, c5, c6, c7 = st.columns([1.2, 1, 0.8, 1, 1, 1.8, 0.5])
-
-            fecha_txt = row["fecha"].strftime("%Y-%m-%d") if pd.notna(row.get("fecha")) else ""
-            peso_txt = f"{float(row['peso_kg']):.1f}" if pd.notna(row.get("peso_kg")) else ""
-            imc_txt = f"{float(row['imc']):.2f}" if pd.notna(row.get("imc")) else ""
-            grasa_txt = f"{float(row['grasa_corporal_pct']):.1f}" if pd.notna(row.get("grasa_corporal_pct")) else ""
-            musculo_txt = f"{float(row['masa_muscular_kg']):.1f}" if pd.notna(row.get("masa_muscular_kg")) else ""
-            diagnostico_txt = str(row.get("diagnostico_corporal", ""))
-
-            c1.write(fecha_txt)
-            c2.write(peso_txt)
-            c3.write(imc_txt)
-            c4.write(grasa_txt)
-            c5.write(musculo_txt)
-            c6.write(diagnostico_txt)
-
-            if c7.button("🗑", key=f"del_inbody_{row['id']}"):
-                try:
-                    eliminar_registro_corporal(row["id"])
-                    st.success("Registro corporal eliminado.")
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"Error al eliminar registro corporal: {e}")
-else:
-    st.info("Sin historial corporal.")
-
-st.divider()
-st.markdown("### Medicación")
-
-with st.container(border=True):
-    fecha_cambio = st.date_input(
-        "Fecha de cambio",
-        value=date.today(),
-        key=f"med_fecha_{paciente_id}"
-    )
-
-    col_m1, col_m2 = st.columns(2)
-
-    with col_m1:
-        droga = st.text_input("Droga", key=f"med_droga_{paciente_id}")
-        dosis = st.number_input(
-            "Dosis",
-            min_value=0.0,
-            max_value=99999.0,
-            step=0.1,
-            format="%.2f",
-            key=f"med_dosis_{paciente_id}"
-        )
-        unidad = st.text_input(
-            "Unidad",
-            placeholder="mg / mcg / ml / comprimidos",
-            key=f"med_unidad_{paciente_id}"
-        )
-
-    with col_m2:
-        frecuencia = st.text_input(
-            "Frecuencia",
-            placeholder="Cada 24 h / Cada 12 h",
-            key=f"med_frecuencia_{paciente_id}"
-        )
-        via_administracion = st.selectbox(
-            "Vía de administración",
-            ["Oral", "Subcutánea", "Intravenosa", "Intramuscular", "Tópica", "Inhalatoria", "Otra"],
-            key=f"med_via_{paciente_id}"
-        )
-        estado_medicacion = st.selectbox(
-            "Estado",
-            ["Activa", "Modificada", "Suspendida"],
-            key=f"med_estado_{paciente_id}"
-        )
-
-    observaciones_medicacion = st.text_area(
-        "Observaciones",
-        key=f"med_obs_{paciente_id}",
-        height=80
-    )
-
-    if st.button("Guardar medicación", key=f"btn_guardar_medicacion_{paciente_id}"):
-        try:
-            guardar_medicacion(
-                paciente_id=paciente_id,
-                fecha_cambio=fecha_cambio,
-                droga=droga,
-                dosis=dosis,
-                unidad=unidad,
-                frecuencia=frecuencia,
-                via_administracion=via_administracion,
-                estado=estado_medicacion,
-                observaciones=observaciones_medicacion
-            )
-            st.success("Medicación guardada correctamente.")
-            st.rerun()
-        except Exception as e:
-            st.error(f"Error al guardar medicación: {e}")
-
-    st.markdown("#### Historial de medicación")
-
-    df_medicacion = df_medicacion_export.copy()
-
-    if not df_medicacion.empty:
-        if "fecha_cambio" in df_medicacion.columns:
-            df_medicacion["fecha_cambio"] = pd.to_datetime(df_medicacion["fecha_cambio"], errors="coerce")
-            df_medicacion = df_medicacion.sort_values("fecha_cambio", ascending=False)
-            df_medicacion["fecha_cambio"] = df_medicacion["fecha_cambio"].dt.strftime("%Y-%m-%d")
-
-        columnas_medicacion = [
-            "fecha_cambio",
-            "droga",
-            "dosis",
-            "unidad",
-            "frecuencia",
-            "via_administracion",
-            "estado",
-            "observaciones"
-        ]
-        columnas_medicacion = [c for c in columnas_medicacion if c in df_medicacion.columns]
-
-        st.dataframe(
-            df_medicacion[columnas_medicacion],
-            use_container_width=True,
-            hide_index=True,
-            height=220
-        )
-    else:
-        st.info("Sin historial de medicación.")
-
-st.divider()
 filtro_historial_global = "Todas"
 
-
-
-st.divider()
-
-# =========================================================
-# INFORME INTEGRADO
-# =========================================================
-informe_integrado = generar_informe_integrado_paciente(
-    ficha=ficha,
-    df_peso=df_peso_export,
-    df_inbody=df_inbody_export,
-    df_eval=df_eval_export,
-    df_medicacion=df_medicacion_export
-)
-
-st.markdown("## Informe integrado del paciente")
-
-bg_estado_global, fg_estado_global = color_estado_global_informe(informe_integrado["estado_global"])
-
-st.markdown(
-    f"""
-    <div class="result-card" style="background-color:{bg_estado_global}; color:{fg_estado_global};">
-        Estado global: {informe_integrado["estado_global"]}
-    </div>
-    """,
-    unsafe_allow_html=True
-)
-
-ii1, ii2, ii3 = st.columns(3)
-
-with ii1:
-    with st.container(border=True):
-        st.markdown("#### Funcional")
-        percentiles_funcionales = informe_integrado.get("percentiles_funcionales", {})
-
-        p_caminata = percentiles_funcionales.get("Caminata 6 minutos")
-        p_prension = percentiles_funcionales.get("Prensión manual")
-        p_silla = percentiles_funcionales.get("Levantarse de la silla")
-
-        st.write(f"**Caminata 6 min:** {f'P{p_caminata}' if p_caminata is not None else '-'}")
-        st.write(f"**Prensión manual:** {f'P{p_prension}' if p_prension is not None else '-'}")
-        st.write(f"**Levantarse silla:** {f'P{p_silla}' if p_silla is not None else '-'}")
-
-with ii2:
-    with st.container(border=True):
-        st.markdown("#### Corporal")
-        st.write(f"**Estado corporal:** {informe_integrado['estado_corporal']}")
-        st.write(f"**Paciente:** {ficha['nombre']}")
-        st.write(f"**Sexo / talla:** {str(ficha['sexo']).capitalize() if ficha['sexo'] else '-'} / {ficha['talla_m'] if ficha['talla_m'] is not None else '-'}")
-
-with ii3:
-    with st.container(border=True):
-        st.markdown("#### Conclusión")
-        st.write(f"**Estado integrado:** {informe_integrado['estado_global']}")
-        st.write(f"**Última prueba:** {ficha['ultima_prueba']}")
-        st.write(f"**Última clasificación:** {ficha['ultima_clasificacion']}")
-
-df_tabla_resumen = informe_integrado["tabla_resumen"]
-
-if df_tabla_resumen is not None and not df_tabla_resumen.empty:
-    st.markdown("### Resumen unificado de percentiles y clasificaciones")
-    st.dataframe(
-        df_tabla_resumen,
-        use_container_width=True,
-        hide_index=True
+with tab_resumen:
+    # =========================================================
+    # INFORME INTEGRADO
+    # =========================================================
+    informe_integrado = generar_informe_integrado_paciente(
+        ficha=ficha,
+        df_peso=df_peso_export,
+        df_inbody=df_inbody_export,
+        df_eval=df_eval_export,
+        df_medicacion=df_medicacion_export
     )
 
-st.markdown(
-    f"""
-    <div class="motivo-box">
-        <b>Comentario clínico unificado:</b><br><br>
-        {informe_integrado["comentario_unificado"]}
-    </div>
-    """,
-    unsafe_allow_html=True
-)
 
-st.markdown(
-    f"""
-    <div class="reco-box">
-        <b>Recomendación unificada:</b><br>
-        {informe_integrado["recomendacion_final"]}
-    </div>
-    """,
-    unsafe_allow_html=True
-)
+    bg_estado_global, fg_estado_global = color_estado_global_informe(informe_integrado["estado_global"])
 
-st.divider()
+    st.markdown(
+        f"""
+        <div class="result-card" style="background-color:{bg_estado_global}; color:{fg_estado_global};">
+            Estado global: {informe_integrado["estado_global"]}
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+    ii1, ii2, ii3 = st.columns(3)
+
+    with ii1:
+        with st.container(border=True, key="tarjeta_9"):
+            st.markdown("#### Funcional")
+            percentiles_funcionales = informe_integrado.get("percentiles_funcionales", {})
+
+            p_caminata = percentiles_funcionales.get("Caminata 6 minutos")
+            p_prension = percentiles_funcionales.get("Prensión manual")
+            p_silla = percentiles_funcionales.get("Levantarse de la silla")
+
+            st.write(f"**Caminata 6 min:** {f'P{p_caminata}' if p_caminata is not None else '-'}")
+            st.write(f"**Prensión manual:** {f'P{p_prension}' if p_prension is not None else '-'}")
+            st.write(f"**Levantarse silla:** {f'P{p_silla}' if p_silla is not None else '-'}")
+
+    with ii2:
+        with st.container(border=True, key="tarjeta_10"):
+            st.markdown("#### Corporal")
+            st.write(f"**Estado corporal:** {informe_integrado['estado_corporal']}")
+            st.write(f"**Paciente:** {ficha['nombre']}")
+            st.write(f"**Sexo / talla:** {str(ficha['sexo']).capitalize() if ficha['sexo'] else '-'} / {ficha['talla_m'] if ficha['talla_m'] is not None else '-'}")
+
+    with ii3:
+        with st.container(border=True, key="tarjeta_11"):
+            st.markdown("#### Conclusión")
+            st.write(f"**Estado integrado:** {informe_integrado['estado_global']}")
+            st.write(f"**Última prueba:** {ficha['ultima_prueba']}")
+            st.write(f"**Última clasificación:** {ficha['ultima_clasificacion']}")
+
+    df_tabla_resumen = informe_integrado["tabla_resumen"]
+
+    if df_tabla_resumen is not None and not df_tabla_resumen.empty:
+        st.markdown("### Resumen unificado de percentiles y clasificaciones")
+        st.dataframe(
+            df_tabla_resumen,
+            width="stretch",
+            hide_index=True
+        )
+
+    st.markdown(
+        f"""
+        <div class="motivo-box">
+            <b>Comentario clínico unificado:</b><br><br>
+            {informe_integrado["comentario_unificado"]}
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
+    st.markdown(
+        f"""
+        <div class="reco-box">
+            <b>Recomendación unificada:</b><br>
+            {informe_integrado["recomendacion_final"]}
+        </div>
+        """,
+        unsafe_allow_html=True
+    )

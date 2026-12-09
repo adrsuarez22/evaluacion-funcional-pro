@@ -1,0 +1,9 @@
+# Colores de la app (09/12/2026, restyling): los del logo del Método Dra. Petratti, con el turquesa oscurecido para que
+# se lea bien sobre blanco. Los estilos finos (tarjetas, encabezado) están en aplicar_estilo() de app.py.
+[theme]
+base = "light"
+primaryColor = "#0f7c7e"
+backgroundColor = "#f4f7f6"
+secondaryBackgroundColor = "#eaf1f0"
+textColor = "#17302f"
+font = "sans serif"

@@ -5,7 +5,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
+COPY despliegue/icono_iphone.py /tmp/icono_iphone.py
+RUN python /tmp/icono_iphone.py && rm /tmp/icono_iphone.py
 COPY . .
 EXPOSE 80
 CMD ["python", "-m", "streamlit", "run", "app.py", "--server.port", "80", "--server.address", "0.0.0.0", \
-     "--server.headless", "true", "--browser.gatherUsageStats", "false", "--client.toolbarMode", "minimal"]
+     "--server.headless", "true", "--server.enableStaticServing", "true", "--browser.gatherUsageStats", "false", "--client.toolbarMode", "minimal"]

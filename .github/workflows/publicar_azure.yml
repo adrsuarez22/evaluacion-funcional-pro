@@ -45,7 +45,11 @@ jobs:
           docker run -d --name prueba -p 8080:80 -e SUPABASE_URL=https://ejemplo.supabase.co -e SUPABASE_KEY=x \
             -e APP_PASSWORD=x "$IMG"
           for i in $(seq 1 30); do
-            if [ "$(curl -sS --max-time 5 http://localhost:8080/_stcore/health || true)" = "ok" ]; then echo "La imagen arranca."; exit 0; fi
+            if [ "$(curl -sS --max-time 5 http://localhost:8080/_stcore/health || true)" = "ok" ]; then
+              curl -fsS -o /dev/null http://localhost:8080/app/static/apple-touch-icon.png || { echo "::error::Falta el ícono del iPhone"; exit 1; }
+              curl -fsS http://localhost:8080/ | grep -q apple-touch-icon || { echo "::error::La página no tiene el ícono del iPhone"; exit 1; }
+              echo "La imagen arranca (con el ícono del iPhone)."; exit 0
+            fi
             sleep 2
           done
           docker logs prueba; echo "::error::La imagen no arrancó"; exit 1

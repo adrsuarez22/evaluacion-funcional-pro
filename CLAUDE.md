@@ -20,6 +20,9 @@ IMC, cintura y cadera, InBody, medicación, informes PDF y Excel, modo demo (`de
   `AZURE_ACR`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` y `AZURE_SUBSCRIPTION_ID`, la sube y la publica y controla
   `/_stcore/health`. `.github/workflows/semanal.yml` (lunes): consulta a Supabase para que no se pause y respaldo `pg_dump` del
   esquema `public` cifrado con `RESPALDO_CLAVE` (gpg AES256) al contenedor `respaldos`.
+- **Ícono del iPhone** (09/12/2026): Safari usa `apple-touch-icon`, que Streamlit no pone; `despliegue/icono_iphone.py` lo agrega al
+  `index.html` de Streamlit al armar la imagen y el archivo sale de `static/` (`--server.enableStaticServing`). La publicación
+  controla que esté. Quien ya lo agregó a la pantalla de inicio tiene que borrarlo y agregarlo de nuevo.
 - Las claves se leen con `secreto()` en `app.py`: variable de entorno (Azure) o `.streamlit/secrets.toml` (Streamlit Cloud).
 - Etapas siguientes: ingreso por usuario, controles al cargar, corrección de datos, mejoras visuales (ver la ficha en
   `docs/proyectos.md` de `armd-plataforma`).

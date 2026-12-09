@@ -36,7 +36,9 @@ from reportlab.platypus import (
     TableStyle
 )
 
-from openpyxl.styles import Font, PatternFill, Alignment
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.chart import BarChart, PieChart, Reference
+from openpyxl.chart.label import DataLabelList
 from openpyxl.utils import get_column_letter
 
 # =========================================================
@@ -2239,9 +2241,236 @@ def generar_tabla_estadistica(ficha, df_peso, df_inbody, df_eval, df_medicacion)
     return df_final
 
 
+# =========================================================
+# EXCEL GENERAL: HOJA «RESUMEN» (09/12/2026, Adrián: descriptiva de edad, sexo, IMC y medicación, con gráficos)
+# =========================================================
+ORDEN_IMC = ["Bajo peso", "Normal", "Sobrepeso", "Obesidad"]
+GRUPOS_EDAD = [("Menos de 40", 0, 39), ("40 a 49", 40, 49), ("50 a 59", 50, 59), ("60 a 69", 60, 69), ("70 o más", 70, 200)]
+
+
+def _fila_resumen_paciente(p, df_peso, df_eval, df_medicacion):
+    """Lo que la hoja Resumen necesita de un paciente: sexo, edad, primer y último IMC, droga activa."""
+    sexo = normalizar_sexo(p.get("sexo"))
+    sexo = {"mujer": "Mujer", "hombre": "Hombre"}.get(sexo, "Sin dato")
+    edad = calcular_edad_desde_fecha(p.get("fecha_nacimiento")) or None
+
+    imc_inicio = imc_actual = None
+    mediciones = 0
+    if df_peso is not None and not df_peso.empty and "imc" in df_peso.columns:
+        d = df_peso.copy()
+        d["fecha"] = pd.to_datetime(d.get("fecha"), errors="coerce")
+        d["imc"] = pd.to_numeric(d["imc"], errors="coerce")
+        d = d.dropna(subset=["fecha", "imc"]).sort_values("fecha")
+        mediciones = len(d)
+        if mediciones:
+            imc_inicio, imc_actual = float(d["imc"].iloc[0]), float(d["imc"].iloc[-1])
+
+    droga = "Sin medicación"
+    if df_medicacion is not None and not df_medicacion.empty and "droga" in df_medicacion.columns:
+        m = df_medicacion.copy()
+        m["fecha_cambio"] = pd.to_datetime(m.get("fecha_cambio"), errors="coerce")
+        m = m.sort_values("fecha_cambio")
+        ultima = m.iloc[-1]
+        estado = str(ultima.get("estado", "")).strip().lower()
+        nombre = str(ultima.get("droga", "") or "").strip()
+        if nombre and estado in ("activa", "modificada"):
+            droga = nombre[:1].upper() + nombre[1:]
+
+    return {"sexo": sexo, "edad": edad, "imc_inicio": imc_inicio, "imc_actual": imc_actual, "mediciones": mediciones,
+            "droga": droga, "con_eval": df_eval is not None and not df_eval.empty}
+
+
+def _hoja_resumen(workbook, filas):
+    ws = workbook.create_sheet("Resumen", 0)
+    df = pd.DataFrame(filas, columns=["sexo", "edad", "imc_inicio", "imc_actual", "mediciones", "droga", "con_eval"])
+    total = len(df)
+
+    titulo = Font(bold=True, size=15, color="0F7C7E")
+    seccion = Font(bold=True, size=12, color="17302F")
+    cab_font = Font(bold=True, color="FFFFFF")
+    cab_fill = PatternFill("solid", fgColor="0F7C7E")
+    borde = Border(bottom=Side(style="thin", color="DBE5E3"))
+    fila = [1]
+
+    def escribir(valores, font=None, fill=None, formatos=None):
+        r = fila[0]
+        for c, v in enumerate(valores, start=1):
+            celda = ws.cell(row=r, column=c, value=v)
+            if font:
+                celda.font = font
+            if fill:
+                celda.fill = fill
+            celda.border = borde
+            if formatos and c - 1 < len(formatos) and formatos[c - 1]:
+                celda.number_format = formatos[c - 1]
+        fila[0] += 1
+        return r
+
+    def tabla(titulo_seccion, encabezado, renglones, formatos=None, nota=None):
+        fila[0] += 1
+        ws.cell(row=fila[0], column=1, value=titulo_seccion).font = seccion
+        fila[0] += 1
+        if nota:
+            ws.cell(row=fila[0], column=1, value=nota).font = Font(italic=True, color="5A6F6D")
+            fila[0] += 1
+        r_cab = escribir(encabezado, cab_font, cab_fill)
+        for ren in renglones:
+            escribir(ren, formatos=formatos)
+        return r_cab, fila[0] - 1
+
+    def pct(n, d):
+        return (n / d) if d else 0
+
+    ws.cell(row=1, column=1, value="Resumen estadístico · Método Dra. Petratti").font = titulo
+    ws.cell(row=2, column=1, value=f"Generado el {datetime.now():%d/%m/%Y %H:%M} · {total} pacientes").font = Font(color="5A6F6D")
+    fila[0] = 3
+
+    con_med = int((df["droga"] != "Sin medicación").sum())
+    tabla("Pacientes", ["Concepto", "Pacientes", "%"], [
+        ["Total", total, 1 if total else 0],
+        ["Con evaluación funcional", int(df["con_eval"].sum()), pct(int(df["con_eval"].sum()), total)],
+        ["Con registro de peso", int((df["mediciones"] > 0).sum()), pct(int((df["mediciones"] > 0).sum()), total)],
+        ["Con medicación activa", con_med, pct(con_med, total)],
+        ["Sin medicación activa", total - con_med, pct(total - con_med, total)],
+    ], formatos=[None, "0", "0.0%"])
+
+    edades = pd.to_numeric(df["edad"], errors="coerce").dropna()
+    tabla("Edad (años)", ["Medida", "Valor"], [
+        ["Pacientes con dato", int(len(edades))],
+        ["Promedio", float(edades.mean()) if len(edades) else None],
+        ["Desvío estándar", float(edades.std()) if len(edades) > 1 else None],
+        ["Mediana", float(edades.median()) if len(edades) else None],
+        ["Mínimo", float(edades.min()) if len(edades) else None],
+        ["Máximo", float(edades.max()) if len(edades) else None],
+    ], formatos=[None, "0.0"])
+    ren_edad = [[g, int(((edades >= a) & (edades <= b)).sum()), pct(int(((edades >= a) & (edades <= b)).sum()), len(edades))]
+                for g, a, b in GRUPOS_EDAD]
+    edad_ini, edad_fin = tabla("Grupos de edad", ["Grupo", "Pacientes", "%"], ren_edad, formatos=[None, "0", "0.0%"])
+
+    sexos = [s for s in ["Mujer", "Hombre", "Sin dato"] if (df["sexo"] == s).any()]
+    sexo_ini, sexo_fin = tabla("Sexo", ["Sexo", "Pacientes", "%"],
+                               [[s, int((df["sexo"] == s).sum()), pct(int((df["sexo"] == s).sum()), total)] for s in sexos],
+                               formatos=[None, "0", "0.0%"])
+
+    con_imc = df.dropna(subset=["imc_actual"]).copy()
+    con_imc["clase"] = con_imc["imc_actual"].apply(lambda v: clasificar_imc(float(v))[0])
+    tabla("IMC actual (último registro de cada paciente)", ["Medida", "Valor"], [
+        ["Pacientes con dato", int(len(con_imc))],
+        ["Promedio", float(con_imc["imc_actual"].mean()) if len(con_imc) else None],
+        ["Desvío estándar", float(con_imc["imc_actual"].std()) if len(con_imc) > 1 else None],
+    ], formatos=[None, "0.00"])
+    sexos_imc = [s for s in ["Mujer", "Hombre"] if (con_imc["sexo"] == s).any()]
+    ren_imc = []
+    for clase in ORDEN_IMC:
+        por_sexo = [int(((con_imc["clase"] == clase) & (con_imc["sexo"] == s)).sum()) for s in sexos_imc]
+        n = int((con_imc["clase"] == clase).sum())
+        ren_imc.append([clase] + por_sexo + [n, pct(n, len(con_imc))])
+    imc_ini, imc_fin = tabla("Clasificación por IMC", ["Clasificación"] + sexos_imc + ["Total", "%"], ren_imc,
+                             formatos=[None] + ["0"] * (len(sexos_imc) + 1) + ["0.0%"])
+
+    grupos_med = []
+    for droga, g in df.groupby("droga"):
+        g_imc = g.dropna(subset=["imc_actual"])
+        g_dos = g[(g["mediciones"] >= 2)]
+        grupos_med.append([
+            droga, int(len(g)),
+            float(g_imc["imc_actual"].mean()) if len(g_imc) else None,
+            float(g_dos["imc_inicio"].mean()) if len(g_dos) else None,
+            float((g_dos["imc_actual"] - g_dos["imc_inicio"]).mean()) if len(g_dos) else None,
+            int(len(g_dos)),
+        ])
+    grupos_med.sort(key=lambda r: (r[0] == "Sin medicación", -r[1]))
+    nota_med = None
+    if len(grupos_med) < 2:
+        nota_med = "Hay un solo grupo de medicación: no hay contra qué comparar, por eso no va el gráfico."
+    med_ini, med_fin = tabla(
+        "IMC según medicación activa",
+        ["Medicación", "Pacientes", "IMC actual (promedio)", "IMC al inicio (promedio)", "Variación de IMC (puntos)",
+         "Pacientes con 2 o más mediciones"],
+        grupos_med, formatos=[None, "0", "0.00", "0.00", "+0.00;-0.00;0.00", "0"], nota=nota_med)
+    fila[0] += 1
+    ws.cell(row=fila[0], column=1, value=(
+        "Medicación activa = último registro de medicación del paciente en estado Activa o Modificada. "
+        "La variación compara la primera y la última medición de peso de cada paciente con 2 o más mediciones."
+    )).font = Font(italic=True, color="5A6F6D")
+
+    ws.column_dimensions["A"].width = 34
+    for col in "BCDEF":
+        ws.column_dimensions[col].width = 18
+
+    # Gráficos (nativos de Excel: se editan y se copian a Word o PowerPoint)
+    colores = ["0F7C7E", "8DB52A", "D0DD96", "5A6F6D"]
+
+    def anclar(graf, celda, ancho=16, alto=7.5):
+        graf.width, graf.height = ancho, alto
+        if isinstance(graf, BarChart):
+            graf.x_axis.delete = False   # sin esto, Excel nuevo esconde los ejes
+            graf.y_axis.delete = False
+            for i, serie in enumerate(graf.series):
+                serie.graphicalProperties.solidFill = colores[i % len(colores)]
+                serie.graphicalProperties.line.solidFill = colores[i % len(colores)]
+        ws.add_chart(graf, celda)
+
+    if sexo_fin > sexo_ini:
+        torta = PieChart()
+        torta.title = "Pacientes por sexo"
+        torta.add_data(Reference(ws, min_col=2, min_row=sexo_ini, max_row=sexo_fin), titles_from_data=True)
+        torta.set_categories(Reference(ws, min_col=1, min_row=sexo_ini + 1, max_row=sexo_fin))
+        torta.dataLabels = DataLabelList()
+        torta.dataLabels.showPercent = True
+        for attr in ("showVal", "showCatName", "showSerName", "showLegendKey"):
+            setattr(torta.dataLabels, attr, False)
+        from openpyxl.chart.series import DataPoint
+        for i in range(sexo_fin - sexo_ini):
+            punto = DataPoint(idx=i)
+            punto.graphicalProperties.solidFill = colores[i % len(colores)]
+            torta.series[0].dPt.append(punto)
+        anclar(torta, "H3", 12, 7)
+
+    barras_edad = BarChart()
+    barras_edad.title = "Pacientes por grupo de edad"
+    barras_edad.add_data(Reference(ws, min_col=2, min_row=edad_ini, max_row=edad_fin), titles_from_data=True)
+    barras_edad.set_categories(Reference(ws, min_col=1, min_row=edad_ini + 1, max_row=edad_fin))
+    barras_edad.legend = None
+    barras_edad.y_axis.title = "Pacientes"
+    barras_edad.y_axis.scaling.min = 0
+    anclar(barras_edad, "H18")
+
+    barras_imc = BarChart()
+    barras_imc.title = "Clasificación por IMC según sexo"
+    barras_imc.add_data(Reference(ws, min_col=2, max_col=1 + len(sexos_imc), min_row=imc_ini, max_row=imc_fin),
+                        titles_from_data=True)
+    barras_imc.set_categories(Reference(ws, min_col=1, min_row=imc_ini + 1, max_row=imc_fin))
+    barras_imc.y_axis.title = "Pacientes"
+    barras_imc.y_axis.scaling.min = 0
+    anclar(barras_imc, "H34")
+
+    if len(grupos_med) >= 2:
+        barras_med = BarChart()
+        barras_med.title = "IMC al inicio y actual según medicación"
+        barras_med.add_data(Reference(ws, min_col=3, max_col=4, min_row=med_ini, max_row=med_fin), titles_from_data=True)
+        barras_med.set_categories(Reference(ws, min_col=1, min_row=med_ini + 1, max_row=med_fin))
+        barras_med.y_axis.title = "IMC promedio"
+        barras_med.y_axis.scaling.min = 0
+        anclar(barras_med, "H50")
+
+        barras_var = BarChart()
+        barras_var.title = "Variación de IMC desde el inicio según medicación"
+        barras_var.add_data(Reference(ws, min_col=5, min_row=med_ini, max_row=med_fin), titles_from_data=True)
+        barras_var.set_categories(Reference(ws, min_col=1, min_row=med_ini + 1, max_row=med_fin))
+        barras_var.legend = None
+        barras_var.y_axis.title = "Puntos de IMC"
+        barras_var.x_axis.tickLblPos = "low"   # los nombres abajo aunque las barras sean negativas
+        anclar(barras_var, "H66")
+
+    ws.sheet_view.showGridLines = False
+    workbook.active = 0
+
+
 def generar_excel_general(pacientes):
     output = BytesIO()
     tablas = []
+    filas_resumen = []
 
     for p in pacientes:
         ficha_local = {
@@ -2269,6 +2498,8 @@ def generar_excel_general(pacientes):
 
         if tabla_p is not None and not tabla_p.empty:
             tablas.append(tabla_p)
+
+        filas_resumen.append(_fila_resumen_paciente(p, df_peso_p, df_eval_p, df_medicacion_p))
 
     if tablas:
         df_estadistico = pd.concat(tablas, ignore_index=True)
@@ -2328,6 +2559,7 @@ def generar_excel_general(pacientes):
         workbook = writer.book
         _formatear_hoja_excel(workbook["Datos_Estadisticos"])
         _formatear_hoja_excel(workbook["Dataset_Longitudinal"])
+        _hoja_resumen(workbook, filas_resumen)
 
     output.seek(0)
     return output

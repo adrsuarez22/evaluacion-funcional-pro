@@ -1,18 +1,23 @@
 import base64
 import hmac
 import html
+import json
 import os
+import re
 import threading
 import time
+import urllib.parse
 
 import streamlit as st
 import pandas as pd
 import altair as alt
 from datetime import datetime, date
 from supabase import create_client, Client
+from supabase.lib.client_options import SyncClientOptions
 from io import BytesIO
 from pathlib import Path
 from functools import wraps
+import inspect
 
 from demo_data import (
     DEMO_PACIENTES,
@@ -402,7 +407,168 @@ def _clave_correcta(ingresada, esperada):
     return bool(esperada) and hmac.compare_digest(str(ingresada).encode(), str(esperada).encode())
 
 
+# Ingreso por usuario (09/12/2026, etapa 2 de seguridad): cada profesional entra con su correo, su contraseña y el código
+# del celular (Supabase Auth, TOTP). La base solo le muestra sus pacientes (RLS, despliegue/supabase_usuarios.sql) y
+# cada ficha abierta y cada cambio quedan en registro_accesos. Se prende con la variable INGRESO_USUARIOS=1; sin ella,
+# la app sigue con la contraseña compartida.
+SUPABASE_URL = secreto("SUPABASE_URL")
+SUPABASE_KEY = secreto("SUPABASE_KEY")
+INGRESO_USUARIOS = (secreto("INGRESO_USUARIOS") or "0").strip() == "1"
+
+
+def _nuevo_cliente():
+    # Sin hilos de renovación ni sesión guardada en el cliente: la sesión vive en st.session_state de cada pestaña.
+    return create_client(SUPABASE_URL, SUPABASE_KEY,
+                         options=SyncClientOptions(auto_refresh_token=False, persist_session=False))
+
+
+def _vence_token(token):
+    try:
+        carga = token.split(".")[1]
+        carga += "=" * (-len(carga) % 4)
+        return int(json.loads(base64.urlsafe_b64decode(carga)).get("exp", 0))
+    except Exception:
+        return 0
+
+
+def _guardar_tokens(sesion):
+    st.session_state["auth"] = {
+        "access": sesion.access_token,
+        "refresh": sesion.refresh_token,
+        "usuario_id": str(sesion.user.id) if sesion.user else st.session_state.get("auth", {}).get("usuario_id"),
+        "email": (sesion.user.email if sesion.user else None) or st.session_state.get("auth", {}).get("email"),
+    }
+
+
+def _sesion_del_usuario(cliente):
+    """Pone en el cliente el token de quien entró; si está por vencer, lo renueva. Si no se puede, vuelve al ingreso."""
+    auth = st.session_state.get("auth")
+    try:
+        if not auth:
+            raise RuntimeError("sin sesión")
+        if _vence_token(auth["access"]) <= time.time() + 60:
+            r = cliente.auth.refresh_session(auth["refresh"])
+            _guardar_tokens(r.session)
+            auth = st.session_state["auth"]
+        cliente.postgrest.auth(auth["access"])
+    except Exception:
+        st.session_state.clear()
+        st.session_state["aviso_inactividad"] = True
+        st.rerun()
+
+
+def usuario_actual_id():
+    return (st.session_state.get("auth") or {}).get("usuario_id")
+
+
+def _codigo_valido(codigo):
+    codigo = re.sub(r"\D", "", codigo or "")
+    return codigo if len(codigo) == 6 else None
+
+
+def _terminar_ingreso(cliente):
+    _guardar_tokens(cliente.auth.get_session())
+    for k in ("ingreso_paso", "ingreso_factor", "ingreso_qr", "ingreso_secreto", "_cli_ingreso"):
+        st.session_state.pop(k, None)
+    st.session_state["acceso_ok"] = True
+    st.session_state["modo_demo"] = False
+    st.session_state["ultima_actividad"] = time.time()
+    st.session_state["registrar_ingreso"] = True
+    st.rerun()
+
+
+def _ingreso_usuarios(centro, origen):
+    paso = st.session_state.get("ingreso_paso", "clave")
+    cli = st.session_state.get("_cli_ingreso")
+    with centro:
+        if paso == "clave":
+            with st.form("form_ingreso", border=True):
+                correo = st.text_input("Correo")
+                clave = st.text_input("Contraseña", type="password")
+                entrar = st.form_submit_button("Ingresar", type="primary", width="stretch")
+            if not entrar:
+                return
+            bloqueo = _minutos_bloqueado(origen)
+            if bloqueo:
+                st.error(f"Demasiados intentos equivocados. Probá de nuevo en {bloqueo} minutos.")
+                return
+            try:
+                cli = _nuevo_cliente()
+                cli.auth.sign_in_with_password({"email": correo.strip(), "password": clave})
+            except Exception:
+                fallos = _anotar_fallo(origen)
+                time.sleep(1)
+                restan = INTENTOS_MAX - fallos
+                st.error("Demasiados intentos equivocados. Probá de nuevo en 15 minutos." if restan <= 0 else
+                         f"Correo o contraseña incorrectos. Te queda{'n' if restan > 1 else ''} {restan} intento{'s' if restan > 1 else ''}.")
+                return
+            _limpiar_fallos(origen)
+            st.session_state["_cli_ingreso"] = cli
+            factores = cli.auth.mfa.list_factors()
+            if factores.totp:
+                st.session_state["ingreso_factor"] = factores.totp[0].id
+                st.session_state["ingreso_paso"] = "codigo"
+            else:
+                # Primera vez: se da de alta el código del celular (si quedó uno a medias, se borra y se empieza de nuevo)
+                for f in factores.all:
+                    if f.factor_type == "totp" and f.status != "verified":
+                        cli.auth.mfa.unenroll({"factor_id": f.id})
+                alta = cli.auth.mfa.enroll({"factor_type": "totp", "friendly_name": "Celular",
+                                            "issuer": "Método Dra. Petratti"})
+                st.session_state["ingreso_factor"] = alta.id
+                st.session_state["ingreso_qr"] = alta.totp.qr_code
+                st.session_state["ingreso_secreto"] = alta.totp.secret
+                st.session_state["ingreso_paso"] = "alta"
+            st.rerun()
+
+        if cli is None:
+            st.session_state.pop("ingreso_paso", None)
+            st.rerun()
+
+        if paso == "alta":
+            st.markdown("**Activá el código del celular** (se hace una sola vez)")
+            st.caption("1. Instalá Google Authenticator o Microsoft Authenticator en tu celular. "
+                       "2. Tocá «+» y escaneá este código. 3. Escribí abajo los 6 números que muestra.")
+            svg = st.session_state["ingreso_qr"].split(",", 1)[1]
+            st.markdown(f'<div style="text-align:center"><img alt="Código QR" width="200" '
+                        f'src="data:image/svg+xml;utf8,{urllib.parse.quote(svg)}"></div>', unsafe_allow_html=True)
+            with st.expander("No puedo escanear: cargar la clave a mano"):
+                st.code(st.session_state["ingreso_secreto"], language=None)
+        else:
+            st.markdown("**Código del celular**")
+            st.caption("Abrí la app de códigos de tu celular y escribí los 6 números de «Método Dra. Petratti».")
+
+        with st.form("form_codigo", border=True):
+            codigo = st.text_input("Código de 6 números", max_chars=7)
+            listo = st.form_submit_button("Confirmar", type="primary", width="stretch")
+        if st.button("Volver", key="ingreso_volver"):
+            for k in ("ingreso_paso", "ingreso_factor", "ingreso_qr", "ingreso_secreto", "_cli_ingreso"):
+                st.session_state.pop(k, None)
+            st.rerun()
+        if not listo:
+            return
+        bloqueo = _minutos_bloqueado(origen)
+        if bloqueo:
+            st.error(f"Demasiados intentos equivocados. Probá de nuevo en {bloqueo} minutos.")
+            return
+        valor = _codigo_valido(codigo)
+        try:
+            if not valor:
+                raise ValueError("formato")
+            cli.auth.mfa.challenge_and_verify({"factor_id": st.session_state["ingreso_factor"], "code": valor})
+        except Exception:
+            _anotar_fallo(origen)
+            time.sleep(1)
+            st.error("El código no es correcto o ya venció. Probá con el que muestra ahora el celular.")
+            return
+        _limpiar_fallos(origen)
+        _terminar_ingreso(cli)
+
+
 def verificar_acceso():
+    if st.session_state.get("acceso_ok", False) and INGRESO_USUARIOS and not st.session_state.get("modo_demo") \
+            and not st.session_state.get("auth"):
+        st.session_state.clear()   # entró con la contraseña compartida antes del cambio: vuelve a entrar con su usuario
     if st.session_state.get("acceso_ok", False):
         ultima = st.session_state.get("ultima_actividad", time.time())
         if time.time() - ultima > INACTIVIDAD_MIN * 60:
@@ -421,9 +587,32 @@ def verificar_acceso():
         )
         if st.session_state.pop("aviso_inactividad", False):
             st.info(f"La sesión se cerró después de {INACTIVIDAD_MIN:g} minutos sin uso. Volvé a ingresar.")
-        with st.form("form_acceso", border=True):
-            clave = st.text_input("Contraseña", type="password")
-            entrar = st.form_submit_button("Ingresar", type="primary", width="stretch")
+        if INGRESO_USUARIOS:
+            entrar = False
+        else:
+            with st.form("form_acceso", border=True):
+                clave = st.text_input("Contraseña", type="password")
+                entrar = st.form_submit_button("Ingresar", type="primary", width="stretch")
+
+    if INGRESO_USUARIOS:
+        _ingreso_usuarios(centro, _origen_conexion())
+        if secreto("DEMO_PASSWORD") and not st.session_state.get("ingreso_paso"):
+            with centro:
+                with st.expander("Ver la demo (pacientes de ejemplo)"):
+                    with st.form("form_demo", border=False):
+                        clave = st.text_input("Contraseña de la demo", type="password")
+                        if st.form_submit_button("Entrar a la demo"):
+                            origen = _origen_conexion()
+                            if _minutos_bloqueado(origen):
+                                st.error("Demasiados intentos equivocados. Probá más tarde.")
+                            elif _clave_correcta(clave, secreto("DEMO_PASSWORD")):
+                                _limpiar_fallos(origen)
+                                st.session_state.update(acceso_ok=True, modo_demo=True, ultima_actividad=time.time())
+                                st.rerun()
+                            else:
+                                _anotar_fallo(origen)
+                                st.error("Contraseña incorrecta.")
+        st.stop()
 
     if entrar:
         origen = _origen_conexion()
@@ -489,13 +678,15 @@ def bloquear_en_demo(func):
 # =========================================================
 # SUPABASE
 # =========================================================
-SUPABASE_URL = secreto("SUPABASE_URL")
-SUPABASE_KEY = secreto("SUPABASE_KEY")
 if not SUPABASE_URL or not SUPABASE_KEY:
     st.error("Falta configurar la conexión a la base (SUPABASE_URL y SUPABASE_KEY).")
     st.stop()
 
-supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+# Un cliente por vuelta de la página. Con ingreso por usuario lleva el token de quien entró: la base (RLS) le muestra
+# solo sus pacientes. Sin ingreso por usuario, como antes (la clave de la app).
+supabase: Client = _nuevo_cliente()
+if INGRESO_USUARIOS and not es_modo_demo():
+    _sesion_del_usuario(supabase)
 
 # =========================================================
 # SESSION STATE / ESTADO UI
@@ -620,7 +811,7 @@ def cargar_datos_paciente_en_widgets(paciente_actual, df_peso):
 # LECTURAS CACHEADAS
 # =========================================================
 @st.cache_data(ttl=300)
-def _obtener_pacientes_real():
+def _obtener_pacientes_real(usuario_id=None):
     try:
         resp = (
             supabase
@@ -635,7 +826,7 @@ def _obtener_pacientes_real():
         return []
 
 
-def _obtener_paciente_por_nombre_real(nombre):
+def _obtener_paciente_por_nombre_real(nombre, usuario_id=None):
     try:
         nombre_limpio = str(nombre).strip()
 
@@ -661,7 +852,7 @@ def _obtener_paciente_por_nombre_real(nombre):
 
 
 @st.cache_data(ttl=300)
-def _obtener_evaluaciones_real(paciente_id):
+def _obtener_evaluaciones_real(paciente_id, usuario_id=None):
     try:
         resp = (
             supabase
@@ -677,7 +868,7 @@ def _obtener_evaluaciones_real(paciente_id):
 
 
 @st.cache_data(ttl=300)
-def _obtener_historial_paciente_real(paciente_id):
+def _obtener_historial_paciente_real(paciente_id, usuario_id=None):
     try:
         respuesta = (
             supabase.table("evaluaciones")
@@ -695,7 +886,7 @@ def _obtener_historial_paciente_real(paciente_id):
 
 
 @st.cache_data(ttl=300)
-def _obtener_historial_peso_real(paciente_id):
+def _obtener_historial_peso_real(paciente_id, usuario_id=None):
     try:
         respuesta = (
             supabase.table("seguimiento_peso")
@@ -715,7 +906,7 @@ def _obtener_historial_peso_real(paciente_id):
 
 
 @st.cache_data(ttl=300)
-def _obtener_historial_medicacion_real(paciente_id):
+def _obtener_historial_medicacion_real(paciente_id, usuario_id=None):
     try:
         respuesta = (
             supabase.table("medicacion_evolucion")
@@ -753,7 +944,7 @@ def _obtener_historial_medicacion_real(paciente_id):
 
 
 @st.cache_data(ttl=300)
-def _obtener_historial_inbody_real(paciente_id):
+def _obtener_historial_inbody_real(paciente_id, usuario_id=None):
     try:
         respuesta = (
             supabase.table("inbody_registros")
@@ -1043,43 +1234,43 @@ def demo_historial_medicacion(paciente_id):
 def obtener_pacientes():
     if es_modo_demo():
         return demo_pacientes()
-    return _obtener_pacientes_real()
+    return _obtener_pacientes_real(usuario_id=usuario_actual_id())
 
 
 def obtener_paciente_por_nombre(nombre):
     if es_modo_demo():
         return demo_paciente_por_nombre(nombre)
-    return _obtener_paciente_por_nombre_real(nombre)
+    return _obtener_paciente_por_nombre_real(nombre, usuario_id=usuario_actual_id())
 
 
 def obtener_evaluaciones(paciente_id):
     if es_modo_demo():
         return demo_evaluaciones(paciente_id)
-    return _obtener_evaluaciones_real(paciente_id)
+    return _obtener_evaluaciones_real(paciente_id, usuario_id=usuario_actual_id())
 
 
 def obtener_historial_paciente(paciente_id):
     if es_modo_demo():
         return demo_historial_paciente(paciente_id)
-    return _obtener_historial_paciente_real(paciente_id)
+    return _obtener_historial_paciente_real(paciente_id, usuario_id=usuario_actual_id())
 
 
 def obtener_historial_peso(paciente_id):
     if es_modo_demo():
         return demo_historial_peso(paciente_id)
-    return _obtener_historial_peso_real(paciente_id)
+    return _obtener_historial_peso_real(paciente_id, usuario_id=usuario_actual_id())
 
 
 def obtener_historial_medicacion(paciente_id):
     if es_modo_demo():
         return demo_historial_medicacion(paciente_id)
-    return _obtener_historial_medicacion_real(paciente_id)
+    return _obtener_historial_medicacion_real(paciente_id, usuario_id=usuario_actual_id())
 
 
 def obtener_historial_inbody(paciente_id):
     if es_modo_demo():
         return demo_historial_inbody(paciente_id)
-    return _obtener_historial_inbody_real(paciente_id)
+    return _obtener_historial_inbody_real(paciente_id, usuario_id=usuario_actual_id())
 
 
 # =========================================================
@@ -1089,7 +1280,44 @@ def limpiar_cache():
     st.cache_data.clear()
 
 
+def registrar(accion, paciente_id=None, detalle=None):
+    """Deja en registro_accesos quién hizo qué (solo con ingreso por usuario y datos reales). Nunca frena la app."""
+    if es_modo_demo() or not INGRESO_USUARIOS:
+        return
+    try:
+        fila = {"accion": accion[:120]}
+        if paciente_id is not None:
+            fila["paciente_id"] = int(paciente_id)
+        if detalle:
+            fila["detalle"] = str(detalle)[:300]
+        supabase.table("registro_accesos").insert(fila).execute()
+    except Exception:
+        pass
+
+
+def auditado(accion):
+    """Después de guardar o borrar bien, lo anota en el registro con el paciente (si la función lo recibe)."""
+    def envolver(func):
+        parametros = list(inspect.signature(func).parameters)
+
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            resultado = func(*args, **kwargs)
+            pid = kwargs.get("paciente_id")
+            if pid is None and parametros and parametros[0] == "paciente_id" and args:
+                pid = args[0]
+            detalle = None
+            if pid is None:
+                detalle = kwargs.get("nombre") or kwargs.get("id_registro") or (args[0] if args else None)
+                detalle = f"registro {detalle}" if parametros and parametros[0] == "id_registro" else detalle
+            registrar(accion, pid, detalle)
+            return resultado
+        return wrapper
+    return envolver
+
+
 @bloquear_en_demo
+@auditado("Guardó una evaluación funcional")
 def guardar_evaluacion(paciente_id, paciente_nombre, sexo, edad, prueba, valor_medido, percentil, clasificacion):
     if paciente_id is None:
         raise ValueError("No se encontró el id del paciente.")
@@ -1111,6 +1339,7 @@ def guardar_evaluacion(paciente_id, paciente_nombre, sexo, edad, prueba, valor_m
 
 
 @bloquear_en_demo
+@auditado("Dio de alta un paciente")
 def guardar_paciente(nombre, sexo, fecha_nacimiento, talla_m):
     nombre_limpio = str(nombre).strip()
     sexo_limpio = str(sexo).strip().lower()
@@ -1141,6 +1370,7 @@ def guardar_paciente(nombre, sexo, fecha_nacimiento, talla_m):
 
 
 @bloquear_en_demo
+@auditado("Editó la ficha")
 def actualizar_paciente(paciente_id, nombre, sexo, fecha_nacimiento, talla_m):
     nombre_limpio = str(nombre).strip()
     sexo_limpio = str(sexo).strip().lower()
@@ -1177,6 +1407,7 @@ def actualizar_paciente(paciente_id, nombre, sexo, fecha_nacimiento, talla_m):
 
 
 @bloquear_en_demo
+@auditado("Eliminó un paciente")
 def eliminar_paciente(paciente_id):
     resp_del = supabase.table("pacientes").delete().eq("id", paciente_id).execute()
     limpiar_cache()
@@ -1184,6 +1415,7 @@ def eliminar_paciente(paciente_id):
 
 
 @bloquear_en_demo
+@auditado("Guardó peso")
 def guardar_peso(paciente_id, fecha_medicion, peso_kg, talla_m, cintura_cm=None, cadera_cm=None):
     if paciente_id is None:
         raise ValueError("No se encontró el id del paciente.")
@@ -1240,6 +1472,7 @@ def guardar_peso(paciente_id, fecha_medicion, peso_kg, talla_m, cintura_cm=None,
 
 
 @bloquear_en_demo
+@auditado("Guardó medicación")
 def guardar_medicacion(
     paciente_id,
     fecha_cambio,
@@ -1275,6 +1508,7 @@ def guardar_medicacion(
 
 
 @bloquear_en_demo
+@auditado("Guardó composición corporal")
 def guardar_inbody(
     paciente_id,
     fecha_estudio,
@@ -1311,6 +1545,7 @@ def guardar_inbody(
 
 
 @bloquear_en_demo
+@auditado("Borró una evaluación funcional")
 def eliminar_evaluacion(id_registro):
     resp = supabase.table("evaluaciones").delete().eq("id", id_registro).execute()
     limpiar_cache()
@@ -1318,6 +1553,7 @@ def eliminar_evaluacion(id_registro):
 
 
 @bloquear_en_demo
+@auditado("Borró un registro de peso")
 def eliminar_registro_peso(id_registro):
     resp = supabase.table("seguimiento_peso").delete().eq("id", id_registro).execute()
     limpiar_cache()
@@ -1325,6 +1561,7 @@ def eliminar_registro_peso(id_registro):
 
 
 @bloquear_en_demo
+@auditado("Borró un registro de composición corporal")
 def eliminar_registro_corporal(id_registro):
     resp = supabase.table("inbody_registros").delete().eq("id", id_registro).execute()
     limpiar_cache()
@@ -3358,6 +3595,9 @@ def generar_informe_integrado_paciente(ficha, df_peso, df_inbody, df_eval, df_me
 # =========================================================
 # UI
 # =========================================================
+if st.session_state.pop("registrar_ingreso", False):
+    registrar("Ingresó")
+
 pacientes = obtener_pacientes()
 
 if not pacientes:
@@ -3619,6 +3859,7 @@ df_medicacion_export = obtener_historial_medicacion(paciente_id) if paciente_id 
 
 if st.session_state.get("paciente_cargado_id") != paciente_id:
     cargar_datos_paciente_en_widgets(paciente_actual, df_peso_export)
+    registrar("Abrió la ficha", paciente_id)
 
 ficha = construir_ficha_paciente(paciente_actual, df_eval_export)
 
@@ -3698,6 +3939,7 @@ with acc_pdf:
             width="stretch"
         )
     elif st.button("Informe PDF", key=f"btn_preparar_pdf_{paciente_id}", width="stretch"):
+        registrar("Generó el informe PDF", paciente_id)
         with st.spinner("Generando PDF..."):
             st.session_state[pdf_state_key] = generar_pdf_paciente(
                 ficha,
@@ -3712,6 +3954,7 @@ with acc_mas:
     with st.popover("Más", width="stretch"):
         st.markdown("**Excel de todos los pacientes**")
         if st.button("Preparar Excel", key="btn_preparar_excel", width="stretch"):
+            registrar("Generó el Excel de todos los pacientes")
             with st.spinner("Generando Excel..."):
                 st.session_state[excel_state_key] = generar_excel_general(pacientes).getvalue()
 
@@ -3755,7 +3998,15 @@ with acc_mas:
                     st.error(f"Error al eliminar paciente: {e}")
 
         st.divider()
+        if usuario_actual_id():
+            st.caption(f"Entraste como {(st.session_state.get('auth') or {}).get('email') or 'usuario'}")
         if st.button("Salir", key="btn_salir", width="stretch"):
+            registrar("Salió")
+            try:
+                if INGRESO_USUARIOS and not es_modo_demo():
+                    supabase.auth.sign_out({"scope": "local"})
+            except Exception:
+                pass
             st.session_state.clear()
             st.rerun()
 

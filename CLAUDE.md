@@ -32,7 +32,14 @@ IMC, cintura y cadera, InBody, medicación, informes PDF y Excel, modo demo (`de
 - 5 equivocadas desde la misma conexión (IP de `X-Forwarded-For`) = 15 minutos bloqueado; el contador es del servidor
   (`st.cache_resource`), no de la pestaña. Alcanza porque corre una sola réplica.
 - La sesión se cierra a los 30 minutos sin uso (`INACTIVIDAD_MIN`, variable de entorno solo para probar).
-- Etapa 2 (pendiente): usuario propio con Supabase Auth y código del celular, RLS en la base y registro de accesos.
+- **Ingreso por usuario (09/12/2026, se prende con `INGRESO_USUARIOS=1`)**: correo y contraseña de Supabase Auth + código del
+  celular (TOTP; la primera vez muestra el QR). La sesión (tokens) vive en `st.session_state["auth"]`; en cada vuelta se arma un
+  cliente con ese token (`_sesion_del_usuario`, lo renueva si está por vencer) y la base aplica RLS: cada profesional ve solo sus
+  pacientes (`pacientes.profesional_id`, regla con `aal2`). La caché de lecturas lleva `usuario_id` para no mezclar usuarios.
+  `registro_accesos` anota ingreso, salida, ficha abierta, cada guardar/borrar (`@auditado`), PDF y Excel. SQL en
+  `despliegue/supabase_usuarios.sql` (partes 0 a 3; la 2 prende RLS recién con la app publicada y probada). La demo sigue con
+  su contraseña. `SUPABASE_KEY` tiene que ser la clave pública (anon / publishable), no la secreta: con la secreta no hay RLS.
+  Prueba: `python pruebas/prueba_ingreso.py` (Supabase simulado).
 
 ## Reglas
 - Tiene datos reales de pacientes en Supabase: nunca subirlos al repo ni mostrarlos; los secretos van en

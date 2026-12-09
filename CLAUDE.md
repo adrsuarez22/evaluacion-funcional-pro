@@ -41,6 +41,10 @@ IMC, cintura y cadera, InBody, medicación, informes PDF y Excel, modo demo (`de
   `despliegue/supabase_usuarios.sql` (partes 0 a 3; la 2 prende RLS recién con la app publicada y probada). La demo sigue con
   su contraseña. `SUPABASE_KEY` tiene que ser la clave pública (anon / publishable), no la secreta: con la secreta no hay RLS.
   Prueba: `python pruebas/prueba_ingreso.py` (Supabase simulado).
+  **Andando desde el 09/12/2026** (Cristina dueña de los 39 pacientes). Lecciones: la clave anon se copia de «Legacy API
+  keys» y se prueba antes de cargarla (`/auth/v1/settings` = 200); la regla del código del celular no puede leer
+  `auth.mfa_factors` directo (permission denied): usa `public.tiene_codigo_celular()` (security definer); las lecturas con
+  caché no guardan errores (`_leer`).
 
 ## Reglas
 - Tiene datos reales de pacientes en Supabase: nunca subirlos al repo ni mostrarlos; los secretos van en

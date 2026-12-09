@@ -480,6 +480,57 @@ def _terminar_ingreso(cliente):
     st.rerun()
 
 
+CLAVE_MIN = 10
+
+
+def _cambiar_contrasena():
+    """Formulario del menú «Más»: verifica la contraseña actual (cuenta como intento, igual que el ingreso) y pone la nueva."""
+    with st.expander("Cambiar contraseña"):
+        with st.form("form_cambiar_clave", border=False, clear_on_submit=True):
+            actual = st.text_input("Contraseña actual", type="password")
+            nueva = st.text_input(f"Nueva (mínimo {CLAVE_MIN} caracteres)", type="password")
+            repetida = st.text_input("Repetir la nueva", type="password")
+            cambiar = st.form_submit_button("Cambiar contraseña", width="stretch")
+        if not cambiar:
+            return
+        if len(nueva) < CLAVE_MIN:
+            st.error(f"La nueva tiene que tener al menos {CLAVE_MIN} caracteres.")
+            return
+        if nueva != repetida:
+            st.error("La nueva y la repetida no coinciden.")
+            return
+        if nueva == actual:
+            st.error("La nueva tiene que ser distinta de la actual.")
+            return
+        origen = _origen_conexion()
+        bloqueo = _minutos_bloqueado(origen)
+        if bloqueo:
+            st.error(f"Demasiados intentos equivocados. Probá de nuevo en {bloqueo} minutos.")
+            return
+        correo = (st.session_state.get("auth") or {}).get("email")
+        cli = _nuevo_cliente()
+        try:
+            cli.auth.sign_in_with_password({"email": correo, "password": actual})
+        except Exception as e:
+            texto = str(e).lower()
+            if "invalid login credentials" in texto or "invalid_credentials" in texto:
+                _anotar_fallo(origen)
+                time.sleep(1)
+                st.error("La contraseña actual no es correcta.")
+            else:
+                st.error(f"No se pudo verificar la contraseña actual: {str(e)[:160]}")
+            return
+        try:
+            cli.auth.update_user({"password": nueva})
+        except Exception as e:
+            st.error(f"No se pudo cambiar: {str(e)[:160]}")
+            return
+        _limpiar_fallos(origen)
+        _guardar_tokens(cli.auth.get_session())
+        registrar("Cambió la contraseña")
+        st.success("Listo: la próxima vez entrá con la contraseña nueva.")
+
+
 def _ingreso_usuarios(centro, origen):
     paso = st.session_state.get("ingreso_paso", "clave")
     cli = st.session_state.get("_cli_ingreso")
@@ -3990,6 +4041,8 @@ with acc_mas:
                     st.error(f"Error al eliminar paciente: {e}")
 
         st.divider()
+        if INGRESO_USUARIOS and usuario_actual_id() and not es_modo_demo():
+            _cambiar_contrasena()
         if usuario_actual_id():
             st.caption(f"Entraste como {(st.session_state.get('auth') or {}).get('email') or 'usuario'}")
         if st.button("Salir", key="btn_salir", width="stretch"):

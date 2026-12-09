@@ -45,6 +45,9 @@ IMC, cintura y cadera, InBody, medicación, informes PDF y Excel, modo demo (`de
   keys» y se prueba antes de cargarla (`/auth/v1/settings` = 200); la regla del código del celular no puede leer
   `auth.mfa_factors` directo (permission denied): usa `public.tiene_codigo_celular()` (security definer); las lecturas con
   caché no guardan errores (`_leer`).
+  **Cambiar contraseña** (menú «Más», 09/12/2026): pide la actual (verifica con un ingreso aparte; equivocada cuenta como
+  intento), la nueva (mínimo 10) dos veces y usa `auth.update_user`; queda en el registro. Usuarios nuevos: Supabase →
+  Authentication → Users → Add user → Create new user con «Auto Confirm User»; cada uno ve solo sus pacientes.
 
 ## Reglas
 - Tiene datos reales de pacientes en Supabase: nunca subirlos al repo ni mostrarlos; los secretos van en

@@ -52,6 +52,9 @@ class Auth:
     def get_session(s): return O(access_token=jwt(int(time.time()) + 3600), refresh_token="r1", user=O(id="u1", email="profesional@ejemplo.com"))
     def refresh_session(s, r): ESTADO["refrescos"] += 1; return O(session=s.get_session())
     def sign_out(s, *a): pass
+    def update_user(s, d):
+        if not s.logueado: raise Exception("sin sesión")
+        ESTADO["clave_nueva"] = d["password"]
 
 class Postgrest:
     def auth(s, token): ESTADO["auth_tokens"].append(token)
@@ -120,3 +123,16 @@ ti = {t.label: t for t in at5.text_input}
 ti["Correo"].input("otro@ejemplo.com"); ti["Contraseña"].input("clave-rota")
 [b for b in at5.button if b.label == "Ingresar"][0].click(); at5.run()
 print("clave de Supabase mal →", [e.value for e in at5.error])
+
+# cambiar contraseña (menú «Más»): actual equivocada, no coinciden, y bien
+def cambiar(at, actual, nueva, repetida):
+    ti = {t.label: t for t in at.text_input}
+    ti["Contraseña actual"].input(actual); ti["Nueva (mínimo 10 caracteres)"].input(nueva); ti["Repetir la nueva"].input(repetida)
+    [b for b in at.button if b.label == "Cambiar contraseña"][0].click(); at.run()
+    return [e.value for e in at.error], [x.value for x in at.success]
+print("cambiar, actual mal →", cambiar(at4, "otra-cosa", "nueva-clave-123", "nueva-clave-123"))
+print("cambiar, no coinciden →", cambiar(at4, "clave-buena", "nueva-clave-123", "nueva-clave-124"))
+ESTADO["insertados"].clear()
+print("cambiar, bien →", cambiar(at4, "clave-buena", "nueva-clave-123", "nueva-clave-123"),
+      "quedó:", ESTADO.get("clave_nueva") == "nueva-clave-123", "excepciones:", len(at4.exception),
+      "registro:", [f["accion"] for t, f in ESTADO["insertados"] if t == "registro_accesos"])

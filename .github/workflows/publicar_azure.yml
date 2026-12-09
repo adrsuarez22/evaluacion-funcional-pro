@@ -22,12 +22,17 @@ jobs:
   publicar:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    env:
-      APP: ${{ vars.AZURE_CONTAINERAPP_NAME }}
-      GRUPO: ${{ vars.AZURE_GRUPO }}
-      ACR: ${{ vars.AZURE_ACR }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Variables de Azure (sin espacios de más al cargarlas)
+        env:
+          V_APP: ${{ vars.AZURE_CONTAINERAPP_NAME }}
+          V_GRUPO: ${{ vars.AZURE_GRUPO }}
+          V_ACR: ${{ vars.AZURE_ACR }}
+        run: |
+          limpio() { printf '%s' "$1" | tr -d '[:space:]'; }
+          { echo "APP=$(limpio "$V_APP")"; echo "GRUPO=$(limpio "$V_GRUPO")"; echo "ACR=$(limpio "$V_ACR")"; } >> "$GITHUB_ENV"
 
       - name: Armar la imagen
         run: |

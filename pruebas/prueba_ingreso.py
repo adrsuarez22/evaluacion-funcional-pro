@@ -46,6 +46,7 @@ class MFA:
 class Auth:
     def __init__(s): s.mfa = MFA(); s.logueado = False
     def sign_in_with_password(s, c):
+        if c["password"] == "clave-rota": raise Exception("Invalid API key")
         if c["password"] != "clave-buena": raise Exception("Invalid login credentials")
         s.logueado = True
     def get_session(s): return O(access_token=jwt(int(time.time()) + 3600), refresh_token="r1", user=O(id="u1", email="profesional@ejemplo.com"))
@@ -111,3 +112,11 @@ ti["Correo"].input("profesional@ejemplo.com"); ti["Contraseña"].input("clave-bu
 print("sin código: adentro directo:", any("Paciente Prueba" in m.value for m in at4.markdown),
       "sin QR:", not any("Activá el código" in m.value for m in at4.markdown), "excepciones:", len(at4.exception),
       "registro:", [f["accion"] for t, f in ESTADO["insertados"] if t == "registro_accesos"])
+
+# error que no es la contraseña: muestra la causa y no descuenta intentos
+os.environ["CODIGO_CELULAR"] = "0"
+at5 = AppTest.from_file(str(APP), default_timeout=90).run()
+ti = {t.label: t for t in at5.text_input}
+ti["Correo"].input("otro@ejemplo.com"); ti["Contraseña"].input("clave-rota")
+[b for b in at5.button if b.label == "Ingresar"][0].click(); at5.run()
+print("clave de Supabase mal →", [e.value for e in at5.error])

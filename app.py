@@ -498,7 +498,18 @@ def _ingreso_usuarios(centro, origen):
             try:
                 cli = _nuevo_cliente()
                 cli.auth.sign_in_with_password({"email": correo.strip(), "password": clave})
-            except Exception:
+            except Exception as e:
+                texto = str(e).lower()
+                if "invalid login credentials" not in texto and "invalid_credentials" not in texto:
+                    # No es la contraseña: clave de la app mal cargada, correo sin confirmar, servicio caído. Se muestra la
+                    # causa (no tiene datos de nadie) y no cuenta como intento equivocado.
+                    if "not confirmed" in texto:
+                        st.error("El usuario todavía no está confirmado: en Supabase → Authentication → Users, confirmarlo.")
+                    elif "api key" in texto or "apikey" in texto or "jwt" in texto:
+                        st.error("La app no pudo usar la clave de Supabase (SUPABASE_KEY): revisar que sea la clave pública (anon).")
+                    else:
+                        st.error(f"No se pudo verificar el ingreso: {str(e)[:160]}")
+                    return
                 fallos = _anotar_fallo(origen)
                 time.sleep(1)
                 restan = INTENTOS_MAX - fallos

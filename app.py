@@ -256,6 +256,33 @@ h4 { font-size: 1.02rem !important; color: var(--ef-suave) !important; }
 .motivo-box { background: #ffffff; border: 1px solid var(--ef-borde); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
 .reco-box { background: #f1f7e6; border: 1px solid #d6e6b5; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
 
+
+/* Campos: ancho razonable y menos aire entre renglones dentro de las tarjetas */
+[class*="st-key-tarjeta_"] :is([data-testid="stNumberInput"], [data-testid="stDateInput"], [data-testid="stSelectbox"], [data-testid="stTextInput"]) { max-width: 460px; }
+[class*="st-key-tarjeta_"] [data-testid="stVerticalBlock"] { gap: 0.7rem; }
+[class*="st-key-tarjeta_"] [data-testid="stMarkdownContainer"] p { margin-bottom: 0.2rem; }
+[class*="st-key-tarjeta_"] { padding: 18px 20px !important; }
+
+/* Datos calculados (resultados) */
+.ef-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 4px 0 6px; }
+.ef-dato { background: var(--ef-fondo); border: 1px solid var(--ef-borde); border-radius: 10px; padding: 9px 12px; }
+.ef-dato .t { font-size: 12px; color: var(--ef-suave); }
+.ef-dato .v { font-size: 15px; font-weight: 700; color: var(--ef-texto); }
+.ef-dato .d { font-size: 12.5px; color: var(--ef-suave); }
+
+/* Tablas de historial: tarjeta blanca, encabezado marcado, renglones con línea */
+[class*="st-key-tabla_historial_"] { background: #fff; border: 1px solid var(--ef-borde); border-radius: 14px; padding: 4px 8px 8px; gap: 0 !important; }
+[class*="st-key-tabla_historial_"] [data-testid="stHorizontalBlock"] { border-bottom: 1px solid #edf2f1; padding: 6px 10px; align-items: center; gap: 0.6rem; }
+[class*="st-key-tabla_historial_"] [data-testid="stHorizontalBlock"]:has(strong) { background: #eaf3f2; border-radius: 10px; border-bottom: 0; margin: 4px 0 2px; }
+[class*="st-key-tabla_historial_"] [data-testid="stHorizontalBlock"]:has(strong) p { font-size: 13px; color: var(--ef-primario-osc); }
+[class*="st-key-tabla_historial_"] [data-testid="stMarkdownContainer"] p { margin: 0; }
+[class*="st-key-tabla_historial_"] .stButton > button { min-height: 2rem; padding: 0 0.55rem; border: 1px solid transparent; background: transparent; }
+[class*="st-key-tabla_historial_"] .stButton > button:hover { border-color: #e7b7ad; background: #fbeeea; }
+
+/* Gráficos y tablas de datos en tarjeta */
+[data-testid="stFullScreenFrame"]:has([data-testid="stVegaLiteChart"]) { background: #fff; border: 1px solid var(--ef-borde); border-radius: 14px; padding: 14px 16px 6px; }
+[data-testid="stDataFrame"] { background: #fff; border-radius: 12px; }
+
 @media (max-width: 640px) {
     .ef-banda { padding: 12px 14px; }
     .ef-paciente { font-size: 24px; }
@@ -3290,6 +3317,29 @@ ultimo_id_inbody = obtener_ultimo_id_inbody(df_inbody_export)
 excel_state_key = "excel_general_bytes"
 pdf_state_key = f"pdf_paciente_{paciente_id}"
 
+def _fecha_ar(v):
+    f = pd.to_datetime(v, errors="coerce")
+    return f.strftime("%d/%m/%Y") if pd.notna(f) else ("" if v is None else str(v))
+
+
+def _valor_txt(v, dec=1):
+    try:
+        if v is None or pd.isna(v):
+            return "-"
+        return f"{float(v):.{dec}f}".replace(".", ",")
+    except (TypeError, ValueError):
+        return str(v)
+
+
+def datos_html(items):
+    """Datos calculados como tarjetitas: [(título, valor, detalle)]."""
+    return '<div class="ef-datos">' + "".join(
+        f'<div class="ef-dato"><div class="t">{html.escape(str(t))}</div><div class="v">{html.escape(str(v))}</div>'
+        + (f'<div class="d">{html.escape(str(d))}</div>' if d else "") + "</div>"
+        for t, v, d in items
+    ) + "</div>"
+
+
 # Encabezado del paciente: nombre, datos y acciones
 edad_paciente = calcular_edad_desde_fecha(ficha["fecha_nacimiento"])
 sexo_txt = str(ficha["sexo"]).capitalize() if ficha["sexo"] not in (None, "-") else "-"
@@ -3468,22 +3518,24 @@ with tab_peso:
     # PESO E IMC
     # =========================================================
 
-    col_peso_ext_1, col_peso_centro, col_peso_ext_2 = st.columns([1, 4, 1])
+    col_peso_centro = st.container()
 
     with col_peso_centro:
         with st.container(border=True, key="tarjeta_5"):
             if ficha["talla_m"] is None or float(ficha["talla_m"]) <= 0:
                 st.warning("Este paciente no tiene una talla válida cargada en la tabla pacientes.")
             else:
-                col_p_izq, col_p_der = st.columns([1.35, 1])
+                cp1, cp2, cp3, cp4 = st.columns(4)
 
-                with col_p_izq:
+                with cp1:
                     fecha_peso = st.date_input(
                         "Fecha de peso",
                         value=date.today(),
+                        format="DD/MM/YYYY",
                         key=f"fecha_peso_{paciente_id}"
                     )
 
+                with cp2:
                     peso_kg = st.number_input(
                         "Peso (kg)",
                         min_value=0.0,
@@ -3493,6 +3545,7 @@ with tab_peso:
                         key=f"peso_kg_{paciente_id}"
                     )
 
+                with cp3:
                     cintura_cm = st.number_input(
                         "Cintura (cm)",
                         min_value=0.0,
@@ -3502,6 +3555,7 @@ with tab_peso:
                         key=f"cintura_cm_{paciente_id}"
                     )
 
+                with cp4:
                     cadera_cm = st.number_input(
                         "Cadera (cm)",
                         min_value=0.0,
@@ -3516,16 +3570,13 @@ with tab_peso:
                 icc_calculado = calcular_icc(cintura_cm, cadera_cm)
                 ica_calculado = calcular_ica(cintura_cm, ficha["talla_m"])
 
-                with col_p_der:
-                    st.markdown("#### Resultados")
-                    st.markdown(f"**IMC:** {imc_calculado:.2f}")
-                    st.markdown(f"**Clasificación:** {color_imc} {clasificacion_imc}")
-                    st.markdown(f"**ICC:** {icc_calculado:.2f}" if icc_calculado is not None else "**ICC:** -")
-                    st.markdown(f"**Riesgo ICC:** {clasificacion_icc(ficha['sexo'], icc_calculado)}")
-                    st.markdown(f"**ICA:** {ica_calculado:.2f}" if ica_calculado is not None else "**ICA:** -")
-                    st.markdown(f"**Riesgo ICA:** {clasificacion_ica(ica_calculado)}")
+                st.markdown(datos_html([
+                    ("IMC", _valor_txt(imc_calculado, 2), f"{color_imc} {clasificacion_imc}"),
+                    ("Índice cintura-cadera", _valor_txt(icc_calculado, 2), clasificacion_icc(ficha["sexo"], icc_calculado)),
+                    ("Índice cintura-talla", _valor_txt(ica_calculado, 2), clasificacion_ica(ica_calculado)),
+                ]), unsafe_allow_html=True)
 
-                bp1, bp2 = st.columns(2)
+                bp1, bp2, _bp3 = st.columns([1.2, 1.2, 3])
 
                 with bp1:
                     if st.button("Guardar peso", key=f"btn_guardar_peso_{paciente_id}", type="primary"):
@@ -3580,7 +3631,7 @@ with tab_peso:
             for _, row in df_peso_hist.iterrows():
                 c1, c2, c3, c4, c5, c6, c7, c8 = st.columns([1.2, 0.9, 0.9, 0.9, 0.9, 0.8, 0.8, 0.5])
 
-                fecha_txt = row["fecha"].strftime("%Y-%m-%d") if pd.notna(row.get("fecha")) else ""
+                fecha_txt = row["fecha"].strftime("%d/%m/%Y") if pd.notna(row.get("fecha")) else ""
                 peso_txt = f"{float(row['peso_kg']):.1f}" if pd.notna(row.get("peso_kg")) else ""
                 imc_txt = f"{float(row['imc']):.2f}" if pd.notna(row.get("imc")) else ""
                 cintura_txt = f"{float(row['cintura_cm']):.1f}" if pd.notna(row.get("cintura_cm")) else ""
@@ -3652,7 +3703,7 @@ with tab_peso:
 
             col_g1, col_g2, col_g3 = st.columns([1,6,1])
             with col_g2:
-                st.altair_chart(grafico_doble, width="stretch")
+                st.altair_chart(grafico_doble.properties(background="#ffffff"), width="stretch")
         else:
             st.info("Sin datos válidos de peso / IMC.")
     else:
@@ -3859,10 +3910,10 @@ with tab_funcional:
             for _, row in df_historial_mostrar.iterrows():
                 c1, c2, c3, c4, c5, c6 = st.columns([1, 2, 1, 1, 1, 0.5])
 
-                c1.write(row.get("fecha", ""))
+                c1.write(_fecha_ar(row.get("fecha", "")))
                 c2.write(row.get("prueba", ""))
-                c3.write(row.get("valor_medido", ""))
-                c4.write(row.get("percentil", ""))
+                c3.write(_valor_txt(row.get("valor_medido", "")))
+                c4.write(_valor_txt(row.get("percentil", "")))
                 c5.write(row.get("clasificacion", ""))
 
                 if c6.button("🗑", key=f"del_{row['id']}"):
@@ -3977,7 +4028,7 @@ with tab_funcional:
                 )
 
                 grafico = (linea_p50 + linea + puntos + etiquetas).properties(height=280)
-                st.altair_chart(grafico, width="stretch")
+                st.altair_chart(grafico.properties(background="#ffffff"), width="stretch")
             else:
                 st.info("Sin datos funcionales para esa prueba.")
         else:
@@ -3993,20 +4044,26 @@ with tab_corporal:
         else:
             sexo_corporal = str(ficha["sexo"]).strip().lower()
 
-            col_c1, col_c2 = st.columns(2)
-
-            with col_c1:
-                fecha_inbody = st.date_input("Fecha estudio", value=date.today(), key=f"inbody_fecha_{paciente_id}")
+            cc1, cc2, cc3, cc4 = st.columns(4)
+            with cc1:
+                fecha_inbody = st.date_input("Fecha estudio", value=date.today(), format="DD/MM/YYYY", key=f"inbody_fecha_{paciente_id}")
+            with cc2:
                 peso_inbody = st.number_input("Peso (kg)", min_value=0.0, max_value=300.0, step=0.1, key=f"inbody_peso_{paciente_id}")
-                imc_inbody_calc = round(float(peso_inbody) / (float(ficha["talla_m"]) ** 2), 2) if peso_inbody and ficha["talla_m"] else 0.0
-                st.markdown(f"**IMC calculado:** {imc_inbody_calc:.2f}")
+            with cc3:
                 grasa_pct = st.number_input("% grasa corporal", min_value=0.0, max_value=80.0, step=0.1, key=f"inbody_grasa_{paciente_id}")
-
-            with col_c2:
+            with cc4:
                 masa_muscular = st.number_input("Masa muscular (kg)", min_value=0.0, max_value=100.0, step=0.1, key=f"inbody_musculo_{paciente_id}")
+
+            cc5, cc6, cc7, cc8 = st.columns(4)
+            with cc5:
                 agua_pct = st.number_input("% agua corporal", min_value=0.0, max_value=100.0, step=0.1, key=f"inbody_agua_{paciente_id}")
+            with cc6:
                 grasa_visceral = st.number_input("Grasa visceral", min_value=0.0, max_value=30.0, step=0.1, key=f"inbody_visceral_{paciente_id}")
+            with cc7:
                 metabolismo = st.number_input("Metabolismo basal", min_value=0.0, max_value=4000.0, step=10.0, key=f"inbody_metabolismo_{paciente_id}")
+            with cc8:
+                imc_inbody_calc = round(float(peso_inbody) / (float(ficha["talla_m"]) ** 2), 2) if peso_inbody and ficha["talla_m"] else 0.0
+                st.markdown(datos_html([("IMC calculado", _valor_txt(imc_inbody_calc, 2), "")]), unsafe_allow_html=True)
 
             observaciones_inbody = st.text_area("Observaciones", key=f"inbody_obs_{paciente_id}", height=80)
 
@@ -4031,21 +4088,14 @@ with tab_corporal:
                 unsafe_allow_html=True
             )
 
-            col_r1, col_r2, col_r3 = st.columns(3)
-            with col_r1:
-                st.write(f"**IMC:** {resultado_corporal['imc'] if resultado_corporal['imc'] is not None else '-'}")
-                st.write(f"**Clasificación IMC:** {resultado_corporal['clasif_imc']}")
-                st.write(f"**% grasa:** {resultado_corporal['clasif_grasa']}")
-
-            with col_r2:
-                st.write(f"**% agua corporal:** {resultado_corporal['clasif_agua']}")
-                st.write(f"**Grasa visceral:** {resultado_corporal['clasif_visceral']}")
-                st.write(f"**Músculo relativo %:** {resultado_corporal['musculo_rel_pct'] if resultado_corporal['musculo_rel_pct'] is not None else '-'}")
-
-            with col_r3:
-                st.write(f"**Clasificación muscular:** {resultado_corporal['clasif_musculo']}")
-                st.write(f"**Metabolismo basal:** {metabolismo if metabolismo is not None else '-'}")
-                st.write(f"**Sexo de referencia:** {sexo_corporal.capitalize() if sexo_corporal else '-'}")
+            st.markdown(datos_html([
+                ("IMC", _valor_txt(resultado_corporal["imc"], 2), resultado_corporal["clasif_imc"]),
+                ("% grasa", _valor_txt(grasa_pct), resultado_corporal["clasif_grasa"]),
+                ("% agua corporal", _valor_txt(agua_pct), resultado_corporal["clasif_agua"]),
+                ("Grasa visceral", _valor_txt(grasa_visceral), resultado_corporal["clasif_visceral"]),
+                ("Músculo relativo", f"{_valor_txt(resultado_corporal['musculo_rel_pct'])} %", resultado_corporal["clasif_musculo"]),
+                ("Metabolismo basal", _valor_txt(metabolismo, 0), f"Referencia: {sexo_corporal.capitalize() if sexo_corporal else '-'}"),
+            ]), unsafe_allow_html=True)
 
             motivos_texto = resultado_corporal["motivos"] if resultado_corporal["motivos"] else ["Sin hallazgos relevantes"]
             motivos_html = "".join([f"<li>{m}</li>" for m in motivos_texto])
@@ -4072,7 +4122,7 @@ with tab_corporal:
                 unsafe_allow_html=True
             )
 
-            bc1, bc2 = st.columns(2)
+            bc1, bc2, _bc3 = st.columns([1.6, 1.4, 2])
 
             with bc1:
                 if st.button("Guardar composición corporal", key=f"guardar_inbody_{paciente_id}", type="primary"):
@@ -4137,7 +4187,7 @@ with tab_corporal:
             for _, row in df_inbody.iterrows():
                 c1, c2, c3, c4, c5, c6, c7 = st.columns([1.2, 1, 0.8, 1, 1, 1.8, 0.5])
 
-                fecha_txt = row["fecha"].strftime("%Y-%m-%d") if pd.notna(row.get("fecha")) else ""
+                fecha_txt = row["fecha"].strftime("%d/%m/%Y") if pd.notna(row.get("fecha")) else ""
                 peso_txt = f"{float(row['peso_kg']):.1f}" if pd.notna(row.get("peso_kg")) else ""
                 imc_txt = f"{float(row['imc']):.2f}" if pd.notna(row.get("imc")) else ""
                 grasa_txt = f"{float(row['grasa_corporal_pct']):.1f}" if pd.notna(row.get("grasa_corporal_pct")) else ""
@@ -4164,45 +4214,26 @@ with tab_corporal:
 with tab_medicacion:
 
     with st.container(border=True, key="tarjeta_8"):
-        fecha_cambio = st.date_input(
-            "Fecha de cambio",
-            value=date.today(),
-            key=f"med_fecha_{paciente_id}"
-        )
-
-        col_m1, col_m2 = st.columns(2)
-
-        with col_m1:
+        cm1, cm2, cm3 = st.columns(3)
+        with cm1:
+            fecha_cambio = st.date_input("Fecha de cambio", value=date.today(), format="DD/MM/YYYY", key=f"med_fecha_{paciente_id}")
+        with cm2:
             droga = st.text_input("Droga", key=f"med_droga_{paciente_id}")
-            dosis = st.number_input(
-                "Dosis",
-                min_value=0.0,
-                max_value=99999.0,
-                step=0.1,
-                format="%.2f",
-                key=f"med_dosis_{paciente_id}"
-            )
-            unidad = st.text_input(
-                "Unidad",
-                placeholder="mg / mcg / ml / comprimidos",
-                key=f"med_unidad_{paciente_id}"
-            )
+        with cm3:
+            estado_medicacion = st.selectbox("Estado", ["Activa", "Modificada", "Suspendida"], key=f"med_estado_{paciente_id}")
 
-        with col_m2:
-            frecuencia = st.text_input(
-                "Frecuencia",
-                placeholder="Cada 24 h / Cada 12 h",
-                key=f"med_frecuencia_{paciente_id}"
-            )
+        cm4, cm5, cm6, cm7 = st.columns(4)
+        with cm4:
+            dosis = st.number_input("Dosis", min_value=0.0, max_value=99999.0, step=0.1, format="%.2f", key=f"med_dosis_{paciente_id}")
+        with cm5:
+            unidad = st.text_input("Unidad", placeholder="mg / mcg / ml / comprimidos", key=f"med_unidad_{paciente_id}")
+        with cm6:
+            frecuencia = st.text_input("Frecuencia", placeholder="Cada 24 h / Cada 12 h", key=f"med_frecuencia_{paciente_id}")
+        with cm7:
             via_administracion = st.selectbox(
                 "Vía de administración",
                 ["Oral", "Subcutánea", "Intravenosa", "Intramuscular", "Tópica", "Inhalatoria", "Otra"],
                 key=f"med_via_{paciente_id}"
-            )
-            estado_medicacion = st.selectbox(
-                "Estado",
-                ["Activa", "Modificada", "Suspendida"],
-                key=f"med_estado_{paciente_id}"
             )
 
         observaciones_medicacion = st.text_area(
@@ -4237,7 +4268,7 @@ with tab_medicacion:
             if "fecha_cambio" in df_medicacion.columns:
                 df_medicacion["fecha_cambio"] = pd.to_datetime(df_medicacion["fecha_cambio"], errors="coerce")
                 df_medicacion = df_medicacion.sort_values("fecha_cambio", ascending=False)
-                df_medicacion["fecha_cambio"] = df_medicacion["fecha_cambio"].dt.strftime("%Y-%m-%d")
+                df_medicacion["fecha_cambio"] = df_medicacion["fecha_cambio"].dt.strftime("%d/%m/%Y")
 
             columnas_medicacion = [
                 "fecha_cambio",
@@ -4255,7 +4286,17 @@ with tab_medicacion:
                 df_medicacion[columnas_medicacion],
                 width="stretch",
                 hide_index=True,
-                height=220
+                height=220,
+                column_config={
+                    "fecha_cambio": "Fecha",
+                    "droga": "Droga",
+                    "dosis": st.column_config.NumberColumn("Dosis", format="%.2f"),
+                    "unidad": "Unidad",
+                    "frecuencia": "Frecuencia",
+                    "via_administracion": "Vía",
+                    "estado": "Estado",
+                    "observaciones": st.column_config.TextColumn("Observaciones", width="large"),
+                }
             )
         else:
             st.info("Sin historial de medicación.")

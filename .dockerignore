@@ -1,0 +1,11 @@
+.git
+.github
+.devcontainer
+.streamlit/secrets.toml
+despliegue
+app_anterior_backup.py
+*.md
+__pycache__
+*.pyc
+Dockerfile
+.dockerignore

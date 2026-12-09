@@ -7,16 +7,18 @@ IMC, cintura y cadera, InBody, medicación, informes PDF y Excel, modo demo (`de
 
 **Mapa de todos los proyectos**: antes de trabajar, adjuntá `adrsuarez22/armd-plataforma` y leé `docs/proyectos.md` (plataforma, server, Wapp, Pagos, reclutamiento y Postulantes, contable, app de evaluación funcional, agente, sociedad y negocio: todos relacionados). Las sesiones no ven otras conversaciones: **sin que Adrián lo pida**, cada vez que se decide algo, se termina una tarea o queda algo pendiente, actualizá la ficha del proyecto en ese archivo en el mismo trabajo, y agregá ahí un proyecto o una conversación nueva.
 
-## Dónde corre (08/12/2026)
+## Dónde corre (09/12/2026)
 - **Hoy**: Streamlit Community Cloud (se duerme sin uso) + Supabase gratis en eu-west-1 (se pausa a la semana sin uso).
-- **Pase a Azure (etapa 1, en curso)**: App Service B1 Linux en **North Europe** (Irlanda, UE; Madrid sin lugar para B1), en
-  **«Azure subscription 1»** (la de la plataforma, grupo propio `rg-evaluacion-funcional`): la suscripción «Velkis» nueva tiene
-  cupo 0 de B1 y Adrián eligió no esperar a soporte (08/12/2026); se muda cuando haya cupo o sociedad. Factura ARMD por ahora,
-  siempre prendida. `despliegue/azure_crear.sh` lo crea desde Cloud Shell (grupo `rg-evaluacion-funcional`, plan B1, app,
-  ajustes con las claves, almacenamiento de respaldos con borrado a los 120 días). `.github/workflows/publicar_azure.yml`
-  publica en cada push a `main` (solo si existen la variable `AZURE_WEBAPP_NAME` y el secreto `AZURE_WEBAPP_PUBLISH_PROFILE`)
-  y controla `/_stcore/health`. `.github/workflows/semanal.yml` (lunes): consulta a Supabase para que no se pause y respaldo
-  `pg_dump` del esquema `public` cifrado con `RESPALDO_CLAVE` (gpg AES256) al contenedor `respaldos`.
+- **Pase a Azure (etapa 1, en curso)**: **Azure Container Apps** en la suscripción **«Velkis»**, **North Europe** (Irlanda, al
+  lado de la base), grupo `rg-evaluacion-funcional`. Primero era App Service B1, pero la suscripción nueva tiene cupo 0 de B1 y
+  soporte cerró el pedido sin aprobarlo (08/12/2026); Container Apps no usa ese cupo. 1 réplica siempre prendida (0,5 vCPU,
+  1 GB, no se pausa) + registro de imágenes ACR Basic: estimado USD 20 a 40 por mes. `Dockerfile` (puerto 80) +
+  `despliegue/azure_crear.sh` lo crea desde Cloud Shell (entorno, ACR, app con las claves como secretos, almacenamiento de
+  respaldos con borrado a los 120 días e identidad federada para GitHub, sin claves). `.github/workflows/publicar_azure.yml`
+  arma y prueba la imagen en cada push a `main` y, si existen las variables `AZURE_CONTAINERAPP_NAME`, `AZURE_GRUPO`,
+  `AZURE_ACR`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` y `AZURE_SUBSCRIPTION_ID`, la sube y la publica y controla
+  `/_stcore/health`. `.github/workflows/semanal.yml` (lunes): consulta a Supabase para que no se pause y respaldo `pg_dump` del
+  esquema `public` cifrado con `RESPALDO_CLAVE` (gpg AES256) al contenedor `respaldos`.
 - Las claves se leen con `secreto()` en `app.py`: variable de entorno (Azure) o `.streamlit/secrets.toml` (Streamlit Cloud).
 - Etapas siguientes: ingreso por usuario, controles al cargar, corrección de datos, mejoras visuales (ver la ficha en
   `docs/proyectos.md` de `armd-plataforma`).

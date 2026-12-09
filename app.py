@@ -158,7 +158,7 @@ st.set_page_config(
 # =========================================================
 
 def secreto(nombre):
-    """Una clave de configuración: primero la variable de entorno (Azure App Service, ajustes de la app) y, si no
+    """Una clave de configuración: primero la variable de entorno (Azure Container Apps, secretos de la app) y, si no
     está, `.streamlit/secrets.toml` (Streamlit Community Cloud y la PC). Sin ninguna de las dos, None."""
     valor = os.environ.get(nombre)
     if valor:

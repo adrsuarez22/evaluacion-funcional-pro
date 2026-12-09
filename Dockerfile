@@ -1,0 +1,11 @@
+# Imagen de la app para Azure Container Apps (la arma y publica .github/workflows/publicar_azure.yml en cada push a main).
+# Las claves no van en la imagen: Container Apps las pasa como variables de entorno (las lee secreto() en app.py).
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+COPY . .
+EXPOSE 80
+CMD ["python", "-m", "streamlit", "run", "app.py", "--server.port", "80", "--server.address", "0.0.0.0", \
+     "--server.headless", "true", "--browser.gatherUsageStats", "false", "--client.toolbarMode", "minimal"]

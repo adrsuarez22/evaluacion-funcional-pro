@@ -83,11 +83,17 @@ create policy "pacientes del profesional" on public.pacientes for all to authent
 
 -- Quien activó el código del celular tiene que haber entrado con el código (regla de Supabase para MFA, «restrictiva»:
 -- se suma a las demás). A quien no lo activó no se le pide.
+-- El usuario de la app no puede leer auth.mfa_factors (permission denied, 09/12/2026): se consulta con una función
+-- «security definer» que solo dice si quien entró tiene el código activado.
+create or replace function public.tiene_codigo_celular() returns boolean
+  language sql stable security definer set search_path = ''
+  as $f$ select exists (select 1 from auth.mfa_factors where user_id = auth.uid() and status = 'verified') $f$;
+revoke execute on function public.tiene_codigo_celular() from public, anon;
+grant execute on function public.tiene_codigo_celular() to authenticated;
+
 drop policy if exists "codigo del celular si lo activo" on public.pacientes;
 create policy "codigo del celular si lo activo" on public.pacientes as restrictive for all to authenticated
-  using (array[(select auth.jwt() ->> 'aal')] <@ (
-    select case when count(id) > 0 then array['aal2'] else array['aal1', 'aal2'] end
-    from auth.mfa_factors where (select auth.uid()) = user_id and status = 'verified'));
+  using ((select auth.jwt() ->> 'aal') = 'aal2' or not (select public.tiene_codigo_celular()));
 
 do $$
 declare t text;

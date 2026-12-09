@@ -828,18 +828,14 @@ def cargar_datos_paciente_en_widgets(paciente_actual, df_peso):
 # =========================================================
 @st.cache_data(ttl=300)
 def _obtener_pacientes_real(usuario_id=None):
-    try:
-        resp = (
-            supabase
-            .table("pacientes")
-            .select("id,nombre,sexo,fecha_nacimiento,talla_m")
-            .order("nombre")
-            .execute()
-        )
-        return resp.data if resp.data else []
-    except Exception as e:
-        st.error(f"Error al leer pacientes: {e}")
-        return []
+    resp = (
+        supabase
+        .table("pacientes")
+        .select("id,nombre,sexo,fecha_nacimiento,talla_m")
+        .order("nombre")
+        .execute()
+    )
+    return resp.data if resp.data else []
 
 
 def _obtener_paciente_por_nombre_real(nombre, usuario_id=None):
@@ -869,115 +865,86 @@ def _obtener_paciente_por_nombre_real(nombre, usuario_id=None):
 
 @st.cache_data(ttl=300)
 def _obtener_evaluaciones_real(paciente_id, usuario_id=None):
-    try:
-        resp = (
-            supabase
-            .table("evaluaciones")
-            .select("*")
-            .eq("paciente_id", paciente_id)
-            .order("fecha")
-            .execute()
-        )
-        return resp.data if resp.data else []
-    except Exception:
-        return []
+    resp = (
+        supabase
+        .table("evaluaciones")
+        .select("*")
+        .eq("paciente_id", paciente_id)
+        .order("fecha")
+        .execute()
+    )
+    return resp.data if resp.data else []
 
 
 @st.cache_data(ttl=300)
 def _obtener_historial_paciente_real(paciente_id, usuario_id=None):
-    try:
-        respuesta = (
-            supabase.table("evaluaciones")
-            .select("*")
-            .eq("paciente_id", int(paciente_id))
-            .order("fecha")
-            .execute()
-        )
-        if respuesta.data:
-            return pd.DataFrame(respuesta.data)
-        return pd.DataFrame()
-    except Exception as e:
-        st.error(f"Error al leer historial: {e}")
-        return pd.DataFrame()
+    respuesta = (
+        supabase.table("evaluaciones")
+        .select("*")
+        .eq("paciente_id", int(paciente_id))
+        .order("fecha")
+        .execute()
+    )
+    if respuesta.data:
+        return pd.DataFrame(respuesta.data)
+    return pd.DataFrame()
 
 
 @st.cache_data(ttl=300)
 def _obtener_historial_peso_real(paciente_id, usuario_id=None):
-    try:
-        respuesta = (
-            supabase.table("seguimiento_peso")
-            .select("id,paciente_id,fecha,peso_kg,imc,cintura_cm,cadera_cm,icc,ica,created_at")
-            .eq("paciente_id", int(paciente_id))
-            .order("fecha")
-            .execute()
-        )
+    respuesta = (
+        supabase.table("seguimiento_peso")
+        .select("id,paciente_id,fecha,peso_kg,imc,cintura_cm,cadera_cm,icc,ica,created_at")
+        .eq("paciente_id", int(paciente_id))
+        .order("fecha")
+        .execute()
+    )
 
-        if respuesta.data:
-            return pd.DataFrame(respuesta.data)
+    if respuesta.data:
+        return pd.DataFrame(respuesta.data)
 
-        return pd.DataFrame(columns=["fecha", "peso_kg", "imc", "cintura_cm", "cadera_cm", "icc", "ica"])
-    except Exception as e:
-        st.error(f"Error al leer historial de peso: {e}")
-        return pd.DataFrame(columns=["fecha", "peso_kg", "imc", "cintura_cm", "cadera_cm", "icc", "ica"])
+    return pd.DataFrame(columns=["fecha", "peso_kg", "imc", "cintura_cm", "cadera_cm", "icc", "ica"])
 
 
 @st.cache_data(ttl=300)
 def _obtener_historial_medicacion_real(paciente_id, usuario_id=None):
-    try:
-        respuesta = (
-            supabase.table("medicacion_evolucion")
-            .select("*")
-            .eq("paciente_id", int(paciente_id))
-            .order("fecha_cambio", desc=True)
-            .execute()
-        )
+    respuesta = (
+        supabase.table("medicacion_evolucion")
+        .select("*")
+        .eq("paciente_id", int(paciente_id))
+        .order("fecha_cambio", desc=True)
+        .execute()
+    )
 
-        if respuesta.data:
-            return pd.DataFrame(respuesta.data)
+    if respuesta.data:
+        return pd.DataFrame(respuesta.data)
 
-        return pd.DataFrame(columns=[
-            "fecha_cambio",
-            "droga",
-            "dosis",
-            "unidad",
-            "frecuencia",
-            "via_administracion",
-            "estado",
-            "observaciones"
-        ])
-    except Exception as e:
-        st.error(f"Error al leer historial de medicación: {e}")
-        return pd.DataFrame(columns=[
-            "fecha_cambio",
-            "droga",
-            "dosis",
-            "unidad",
-            "frecuencia",
-            "via_administracion",
-            "estado",
-            "observaciones"
-        ])
+    return pd.DataFrame(columns=[
+        "fecha_cambio",
+        "droga",
+        "dosis",
+        "unidad",
+        "frecuencia",
+        "via_administracion",
+        "estado",
+        "observaciones"
+    ])
 
 
 @st.cache_data(ttl=300)
 def _obtener_historial_inbody_real(paciente_id, usuario_id=None):
-    try:
-        respuesta = (
-            supabase.table("inbody_registros")
-            .select("*")
-            .eq("paciente_id", int(paciente_id))
-            .order("fecha", desc=True)
-            .execute()
-        )
+    respuesta = (
+        supabase.table("inbody_registros")
+        .select("*")
+        .eq("paciente_id", int(paciente_id))
+        .order("fecha", desc=True)
+        .execute()
+    )
 
-        if respuesta.data:
-            return pd.DataFrame(respuesta.data)
+    if respuesta.data:
+        return pd.DataFrame(respuesta.data)
 
-        return pd.DataFrame()
-
-    except Exception as e:
-        st.error(f"Error al leer historial de composición corporal: {e}")
-        return pd.DataFrame()
+    return pd.DataFrame()
 
 
 # =========================================================
@@ -1243,14 +1210,21 @@ def demo_historial_medicacion(paciente_id):
         return df
 
     return df.sort_values("fecha_cambio", ascending=False).reset_index(drop=True)
-
-
 # Puertas de entrada: la app sigue llamando a estos nombres.
+
+def _leer(funcion, texto_error, vacio, *args):
+    """Lee con caché; un error no se guarda en la caché (se reintenta en la vuelta siguiente)."""
+    try:
+        return funcion(*args, usuario_id=usuario_actual_id())
+    except Exception as e:
+        if texto_error:
+            st.error(f"{texto_error}: {e}")
+        return vacio()
 
 def obtener_pacientes():
     if es_modo_demo():
         return demo_pacientes()
-    return _obtener_pacientes_real(usuario_id=usuario_actual_id())
+    return _leer(_obtener_pacientes_real, "Error al leer pacientes", list)
 
 
 def obtener_paciente_por_nombre(nombre):
@@ -1262,31 +1236,33 @@ def obtener_paciente_por_nombre(nombre):
 def obtener_evaluaciones(paciente_id):
     if es_modo_demo():
         return demo_evaluaciones(paciente_id)
-    return _obtener_evaluaciones_real(paciente_id, usuario_id=usuario_actual_id())
+    return _leer(_obtener_evaluaciones_real, None, list, paciente_id)
 
 
 def obtener_historial_paciente(paciente_id):
     if es_modo_demo():
         return demo_historial_paciente(paciente_id)
-    return _obtener_historial_paciente_real(paciente_id, usuario_id=usuario_actual_id())
+    return _leer(_obtener_historial_paciente_real, "Error al leer historial", pd.DataFrame, paciente_id)
 
 
 def obtener_historial_peso(paciente_id):
     if es_modo_demo():
         return demo_historial_peso(paciente_id)
-    return _obtener_historial_peso_real(paciente_id, usuario_id=usuario_actual_id())
+    return _leer(_obtener_historial_peso_real, "Error al leer historial de peso",
+                 lambda: pd.DataFrame(columns=["fecha", "peso_kg", "imc", "cintura_cm", "cadera_cm", "icc", "ica"]), paciente_id)
 
 
 def obtener_historial_medicacion(paciente_id):
     if es_modo_demo():
         return demo_historial_medicacion(paciente_id)
-    return _obtener_historial_medicacion_real(paciente_id, usuario_id=usuario_actual_id())
+    return _leer(_obtener_historial_medicacion_real, "Error al leer historial de medicación",
+                 lambda: pd.DataFrame(columns=["fecha_cambio", "droga", "dosis", "unidad", "frecuencia", "via_administracion", "estado", "observaciones"]), paciente_id)
 
 
 def obtener_historial_inbody(paciente_id):
     if es_modo_demo():
         return demo_historial_inbody(paciente_id)
-    return _obtener_historial_inbody_real(paciente_id, usuario_id=usuario_actual_id())
+    return _leer(_obtener_historial_inbody_real, "Error al leer historial de composición corporal", pd.DataFrame, paciente_id)
 
 
 # =========================================================

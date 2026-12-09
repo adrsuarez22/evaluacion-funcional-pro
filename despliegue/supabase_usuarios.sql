@@ -66,6 +66,15 @@ create policy "registro propio: ver" on public.registro_accesos for select to au
 --   drop policy "<nombre>" on public.<tabla>;
 -- porque una regla vieja que deja ver todo anula estas.
 
+-- Reglas viejas que dejaban leer y escribir a cualquiera con la clave pública (encontradas en la Parte 0, 09/12/2026)
+drop policy if exists "delete_evaluaciones" on public.evaluaciones;
+drop policy if exists "insert_evaluaciones" on public.evaluaciones;
+drop policy if exists "select_evaluaciones" on public.evaluaciones;
+drop policy if exists "Enable read access for all users" on public.seguimiento_peso;
+drop policy if exists "delete_seguimiento_peso_public" on public.seguimiento_peso;
+drop policy if exists "insert_seguimiento_peso_public" on public.seguimiento_peso;
+drop policy if exists "update_seguimiento_peso_public" on public.seguimiento_peso;
+
 alter table public.pacientes enable row level security;
 drop policy if exists "pacientes del profesional" on public.pacientes;
 create policy "pacientes del profesional" on public.pacientes for all to authenticated

@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mapa Método Petratti</title>
+<meta name="claude:search" content="Mapa y documentación técnica de la app de evaluación funcional Método Dra. Petratti: dónde corre, cómo viajan los datos, pantallas, archivos del código, tablas de la base, seguridad, cálculos, controles al cargar, pruebas y cómo operarla. Un documento de referencia con un diagrama de arquitectura arriba y secciones con tablas.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: documento técnico de referencia para Adrián y quien mantenga la app
+   IDEA la app misma: sus colores (petróleo y verde lima del logo) y sus tarjetas blancas
+   PICTURE diagrama de arquitectura: navegador → Azure → Supabase, con GitHub y el respaldo semanal debajo
+   COLOUR blanco, tinta #17302f, petróleo #0f7c7e domina, lima #8db52a acompaña, coral #b3412f para lo que frena
+   TYPE Archivo 800 títulos + Source Sans 3 (la letra de la app)
+   LAYOUT laptop: título y conclusión arriba, diagrama a todo el ancho; secciones con texto y tabla lado a lado. Teléfono: todo en una columna */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1b1a);--ink:light-dark(#17302f,#e3efed);--soft:light-dark(#4d6664,#a9c0bd);--pet:light-dark(#0f7c7e,#4fc3c4);--pet2:light-dark(#e3f1f0,#173332);--lima:light-dark(#6f9a14,#a8d24a);--lima2:light-dark(#eef6dc,#223014);--coral:light-dark(#b3412f,#f08a76);--coral2:light-dark(#fbeeea,#3a1f19);--line:light-dark(#dbe7e5,#29403e);--card:light-dark(#f6faf9,#142524)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16.5px/1.55 "Source Sans 3",system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,4.4vw,50px);font-weight:800}
+h2{font-size:clamp(23px,2.4vw,30px);font-weight:800;margin-bottom:14px}
+h3{font-size:18px;font-weight:600;margin-bottom:6px}
+p{margin:0 0 10px;max-width:70ch}
+.top{background:var(--pet);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 2.4rem)}
+.top .wrap{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;align-items:end}
+.top p{color:#e6f4f3;font-size:18px;margin:12px 0 0}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media(max-width:1100px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fact{background:rgba(255,255,255,.12);border-radius:12px;padding:10px 12px}
+.fact b{display:block;font:800 24px/1.1 Archivo,sans-serif;white-space:nowrap}
+.fact span{font-size:14px;color:#e6f4f3}
+/* diagrama */
+.arq{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1.5fr) 44px minmax(0,1.25fr);align-items:stretch;margin-top:8px}
+.st{border:2px solid var(--pet);border-radius:16px;background:var(--card);padding:14px 16px}
+.st h3{color:var(--pet)}
+.st small{display:block;color:var(--soft);font-size:14px;margin-bottom:8px}
+.arrow{display:flex;align-items:center;justify-content:center;color:var(--pet);font:800 26px Archivo,sans-serif}
+.mods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px}
+.mod{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:5px 8px;font-size:14px;line-height:1.3}
+.mod b{display:block;font-size:14.5px}
+.tb{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tb span{background:var(--lima2);border-radius:999px;padding:3px 10px;font-size:14px}
+.base{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:16px}
+.st.l{border-color:var(--lima)}
+.st.l h3{color:var(--lima)}
+.pipe{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;font-size:14.5px}
+.pipe i{font-style:normal;color:var(--soft)}
+.pipe span{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:4px 9px}
+.note{font-size:14.5px;color:var(--soft);margin-top:12px}
+/* secciones */
+.sec{border-top:1px solid var(--line)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:clamp(18px,3vw,44px);align-items:start}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-weight:700;color:var(--pet);border-bottom:2px solid var(--pet);padding:7px 8px}
+td{border-bottom:1px solid var(--line);padding:7px 8px;vertical-align:top}
+td:first-child{font-weight:600;white-space:nowrap}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88em;background:var(--pet2);border-radius:5px;padding:1px 5px;overflow-wrap:anywhere}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:6px}
+.tab{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--pet);border-radius:12px;padding:12px}
+.tab h3{font-size:16.5px}
+.tab p{font-size:14.5px;margin:0}
+.path{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.path span{background:var(--pet2);border-radius:10px;padding:6px 12px;font-weight:600}
+.path i{font-style:normal;color:var(--pet);font-weight:800}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.box{border-radius:12px;padding:12px 14px}
+.box.no{background:var(--coral2)}
+.box.no h3{color:var(--coral)}
+.box.si{background:var(--lima2)}
+.box.si h3{color:var(--lima)}
+ul{margin:4px 0 0;padding-left:20px}
+li{margin:3px 0}
+.steps{counter-reset:s;list-style:none;padding:0}
+.steps li{counter-increment:s;padding-left:34px;position:relative;margin:8px 0}
+.steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:24px;height:24px;border-radius:50%;background:var(--pet);color:#fff;font:700 14px/24px Archivo,sans-serif;text-align:center}
+.foot{color:var(--soft);font-size:14px}
+@media(max-width:900px){.top .wrap,.two{grid-template-columns:minmax(0,1fr)}.arq{grid-template-columns:minmax(0,1fr)}.arrow{transform:rotate(90deg);height:34px}.flow{grid-template-columns:repeat(auto-fit,minmax(11em,1fr))}}
+@media(max-width:600px){.base,.cols,.mods{grid-template-columns:minmax(0,1fr)}table{font-size:13.5px}th,td{padding:6px 4px}td:first-child{white-space:normal}}
+</style>
+</head>
+<body>
+
+<header class="band top">
+  <div class="wrap">
+    <div>
+      <h1>Mapa de la app Método Dra. Petratti</h1>
+      <p>Cada profesional entra con su usuario y ve solo sus pacientes. La app corre en Azure, los datos están en Supabase y cada publicación pasa primero por las pruebas automáticas.</p>
+    </div>
+    <div class="facts">
+      <div class="fact"><b>10</b><span>archivos de código</span></div>
+      <div class="fact"><b>5</b><span>pestañas por paciente</span></div>
+      <div class="fact"><b>6</b><span>tablas en la base</span></div>
+      <div class="fact"><b>869</b><span>controles automáticos</span></div>
+    </div>
+  </div>
+</header>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Dónde corre y cómo viajan los datos</h2>
+    <div class="arq">
+      <div class="st">
+        <h3>Navegador</h3>
+        <small>Computadora o celular de la profesional (también como ícono en el iPhone)</small>
+        <p>Entra con correo y contraseña. La fecha de «hoy» es la de su computadora: Cristina vive en España y atiende online a pacientes de España y Argentina.</p>
+      </div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="st">
+        <h3>Azure Container Apps</h3>
+        <small>Suscripción Velkis · North Europe · 1 réplica siempre prendida · hora argentina por defecto</small>
+        <div class="mods">
+          <div class="mod"><b>app.py</b>pantallas</div>
+          <div class="mod"><b>ingreso.py</b>entrar, bloqueo, contraseña</div>
+          <div class="mod"><b>base_datos.py</b>leer y guardar</div>
+          <div class="mod"><b>informes.py</b>PDF y Excel</div>
+          <div class="mod"><b>componentes.py</b>controles, ✏️, 🗑</div>
+          <div class="mod"><b>calculos.py</b>percentiles e índices</div>
+          <div class="mod"><b>validaciones.py</b>controles al cargar</div>
+          <div class="mod"><b>comun.py · estilo.py</b>conexión, hora, diseño</div>
+        </div>
+      </div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="st">
+        <h3>Supabase</h3>
+        <small>Irlanda (eu-west-1) · plan gratis</small>
+        <p><b>Auth:</b> usuarios y contraseñas. <b>Base:</b> cada tabla deja ver solo los pacientes de quien entró (RLS).</p>
+        <div class="tb"><span>pacientes</span><span>evaluaciones</span><span>seguimiento_peso</span><span>inbody_registros</span><span>medicacion_evolucion</span><span>registro_accesos</span></div>
+      </div>
+    </div>
+    <div class="base">
+      <div class="st l">
+        <h3>GitHub: publicación automática</h3>
+        <small>Repo <code>evaluacion-funcional-pro</code>, cada cambio en <code>main</code></small>
+        <div class="pipe"><span>Pruebas</span><i>→</i><span>Armar imagen</span><i>→</i><span>Probar imagen</span><i>→</i><span>Registro ACR</span><i>→</i><span>Publicar en Azure</span><i>→</i><span>Control de la versión</span></div>
+        <p class="note">Si una prueba falla, no se publica y la versión anterior sigue andando.</p>
+      </div>
+      <div class="st l">
+        <h3>GitHub: tarea de los lunes</h3>
+        <small><code>semanal.yml</code></small>
+        <div class="pipe"><span>Consulta a Supabase</span><i>→</i><span>Respaldo de la base</span><i>→</i><span>Cifrado</span><i>→</i><span>Azure, contenedor respaldos</span></div>
+        <p class="note">La consulta evita que el plan gratis pause la base; los respaldos se borran solos a los 120 días.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band sec">
+  <div class="wrap">
+    <h2>Pantallas</h2>
+    <div class="path"><span>Ingreso</span><i>→</i><span>Buscar o elegir paciente · Nuevo paciente</span><i>→</i><span>Ficha: Editar ficha · Informe PDF · Más</span><i>→</i><span>Tarjetas de resumen</span><i>→</i><span>5 pestañas</span></div>
+    <div class="flow">
+      <div class="tab"><h3>Resumen</h3><p>Informe integrado: estado global, últimos valores, evolución y medicación activa.</p></div>
+      <div class="tab"><h3>Peso e IMC</h3><p>Peso, cintura y cadera; calcula IMC, cintura-cadera y cintura-talla. Historial con ✏️ y 🗑 y gráfico de evolución.</p></div>
+      <div class="tab"><h3>Pruebas funcionales</h3><p>Caminata de 6 minutos, prensión manual y levantarse de la silla, con fecha; percentil según la edad a esa fecha.</p></div>
+      <div class="tab"><h3>Composición corporal</h3><p>Estudio InBody: grasa, músculo, agua, grasa visceral y metabolismo; diagnóstico corporal con motivos y sugerencia.</p></div>
+      <div class="tab"><h3>Medicación</h3><p>Droga, dosis, frecuencia, vía y estado. Debajo de la tabla, «Corregir o borrar un registro».</p></div>
+    </div>
+    <p class="note">Menú «Más»: Excel de todos los pacientes (con hoja Resumen y gráficos), eliminar paciente, cambiar contraseña y salir. La demo entra con su propia contraseña, con pacientes de ejemplo y solo lectura.</p>
+  </div>
+</section>
+
+<section class="band sec">
+  <div class="wrap two">
+    <div>
+      <h2>El código, archivo por archivo</h2>
+      <p>Cada archivo tiene un tema. Los cálculos y los controles no dependen de Streamlit, así que se prueban solos.</p>
+      <p>Regla de seguridad: la conexión a la base de cada usuario se toma con <code>cliente()</code>, que va por hilo. Nunca una variable común en un módulo, porque los módulos se comparten entre todas las sesiones y se mezclarían usuarios.</p>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th>Archivo</th><th>Líneas</th><th>Qué tiene</th></tr></thead>
+      <tbody>
+        <tr><td>app.py</td><td>1.596</td><td>Las pantallas</td></tr>
+        <tr><td>informes.py</td><td>1.597</td><td>PDF del paciente, Excel general con hoja Resumen, informe integrado</td></tr>
+        <tr><td>base_datos.py</td><td>676</td><td>Lecturas con caché por usuario, escrituras, demo, registro de accesos</td></tr>
+        <tr><td>calculos.py</td><td>635</td><td>Tablas de referencia, percentiles, IMC, índices, composición corporal, edad</td></tr>
+        <tr><td>demo_data.py</td><td>414</td><td>Pacientes de ejemplo de la demo</td></tr>
+        <tr><td>ingreso.py</td><td>364</td><td>Ingreso, 5 intentos y 15 min de bloqueo, cierre a los 30 min, cambiar contraseña</td></tr>
+        <tr><td>componentes.py</td><td>296</td><td>Controles al guardar, ✏️ corregir, 🗑 con confirmación, tarjetas</td></tr>
+        <tr><td>estilo.py</td><td>180</td><td>Colores, tarjetas, tablas e ícono</td></tr>
+        <tr><td>validaciones.py</td><td>148</td><td>Qué frena y qué pide confirmar al cargar</td></tr>
+        <tr><td>comun.py</td><td>103</td><td>Configuración, conexión a la base, hora de quien usa la app, modo demo</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="band sec">
+  <div class="wrap two">
+    <div>
+      <h2>Tablas de la base</h2>
+      <p>Todas cuelgan de <code>pacientes</code>. Cada paciente tiene dueño (<code>profesional_id</code>, que la base completa sola con quien lo carga) y las demás tablas se ven solo si el paciente es tuyo.</p>
+      <p><code>registro_accesos</code> guarda quién entró, abrió una ficha, guardó, corrigió o borró, sin datos clínicos.</p>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th>Tabla</th><th>Columnas principales</th></tr></thead>
+      <tbody>
+        <tr><td>pacientes</td><td>id, nombre, sexo, fecha_nacimiento, talla_m, profesional_id</td></tr>
+        <tr><td>evaluaciones</td><td>paciente_id, fecha, prueba, valor_medido, percentil, clasificacion, edad, sexo</td></tr>
+        <tr><td>seguimiento_peso</td><td>paciente_id, fecha, peso_kg, imc, cintura_cm, cadera_cm, icc, ica</td></tr>
+        <tr><td>inbody_registros</td><td>paciente_id, fecha, peso_kg, imc, grasa_corporal_pct, masa_muscular_kg, agua_corporal_pct, grasa_visceral, metabolismo_basal, observaciones</td></tr>
+        <tr><td>medicacion_evolucion</td><td>paciente_id, fecha_cambio, droga, dosis, unidad, frecuencia, via_administracion, estado, observaciones</td></tr>
+        <tr><td>registro_accesos</td><td>momento, usuario_id, paciente_id, accion, detalle</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section class="band sec">
+  <div class="wrap two">
+    <div>
+      <h2>Seguridad</h2>
+      <ul>
+        <li>Usuario propio por profesional (Supabase Auth). Código del celular apagado: se prende con <code>CODIGO_CELULAR=1</code>.</li>
+        <li>La base aplica las reglas (RLS): aunque alguien tenga la clave pública, no ve pacientes ajenos.</li>
+        <li>5 contraseñas equivocadas desde la misma conexión: 15 minutos bloqueado.</li>
+        <li>30 minutos sin uso: se cierra la sesión.</li>
+        <li>Cambiar contraseña desde «Más»: pide la actual y la nueva dos veces, mínimo 10 caracteres.</li>
+        <li>La app usa la clave pública (anon). Con la clave secreta no habría reglas por usuario.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Cálculos y referencias</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Prueba</th><th>Tabla</th><th>Fuente</th></tr></thead>
+        <tbody>
+          <tr><td>Caminata 6 min</td><td>Por talla 150 a 190 cm y edad 40 a 80 años</td><td>PMC12408663</td></tr>
+          <tr><td>Prensión manual</td><td>Por sexo y grupos de 5 años, de 20 a +100</td><td>PMC11863340</td></tr>
+          <tr><td>Levantarse de la silla</td><td>Por sexo, de 65 a +84 años</td><td>Arch Gerontol Geriatr 2012</td></tr>
+        </tbody>
+      </table></div>
+      <p class="note">Percentil: menos de 10 muy bajo, 10 a 24 bajo, 25 a 49 ligeramente bajo, 50 a 74 normal, 75 a 89 bueno, 90 o más muy bueno. IMC: 18,5 / 25 / 30. Cintura-cadera: riesgo arriba de 0,85 (mujer) y 0,90 (hombre). Cintura-talla: 0,5 aumentado y 0,6 alto. Las tablas del código se comparan número por número con los CSV de las fuentes en cada publicación.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band sec">
+  <div class="wrap">
+    <h2>Controles al cargar</h2>
+    <div class="cols">
+      <div class="box no"><h3>No se guarda</h3><ul>
+        <li>Fecha posterior a hoy (peso, pruebas, composición corporal)</li>
+        <li>Peso 0, paciente sin nombre o sin talla</li>
+        <li>Masa muscular igual o mayor que el peso</li>
+        <li>Grasa más agua por encima del 100 %</li>
+        <li>Medicación sin droga</li>
+      </ul></div>
+      <div class="box si"><h3>Pide confirmar (tocar Guardar de nuevo)</h3><ul>
+        <li>Peso fuera de 30 a 200 kg, IMC fuera de 15 a 50, talla fuera de 1,30 a 2,05 m</li>
+        <li>Cintura o cadera raras, o cintura/cadera que parecen invertidas</li>
+        <li>Cambio de más del 10 % del peso en un mes</li>
+        <li>Caminata fuera de 100 a 900 m, prensión fuera de 4 a 70 kg, silla más de 40</li>
+        <li>Composición corporal con valores fuera de rango, o solo con el peso</li>
+        <li>Dosis en 0 o sin unidad</li>
+      </ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="band sec">
+  <div class="wrap two">
+    <div>
+      <h2>Cómo se opera</h2>
+      <h3>Publicar un cambio</h3>
+      <ol class="steps">
+        <li>El cambio se prepara en una rama y se publica recién con el «publicá» de Adrián.</li>
+        <li>Al juntarlo con <code>main</code>, GitHub corre las pruebas, arma la imagen y la publica (unos 10 minutos).</li>
+        <li>Control: la app abre con F5 y muestra el cambio.</li>
+      </ol>
+      <h3>Dar de alta un profesional</h3>
+      <ol class="steps">
+        <li>Supabase → Authentication → Users → Add user → Create new user.</li>
+        <li>Correo y contraseña de 12 caracteres o más, con «Auto Confirm User» tildado.</li>
+        <li>Entra a la app y ve «No hay pacientes cargados» hasta que cargue el primero.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>Configuración (solo nombres)</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Dónde</th><th>Nombres</th></tr></thead>
+        <tbody>
+          <tr><td>Azure, secretos de la app</td><td>SUPABASE_URL, SUPABASE_KEY (clave anon), APP_PASSWORD, DEMO_PASSWORD; variable INGRESO_USUARIOS=1</td></tr>
+          <tr><td>GitHub, variables</td><td>AZURE_CONTAINERAPP_NAME, AZURE_GRUPO, AZURE_ACR, AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID</td></tr>
+          <tr><td>GitHub, secretos</td><td>SUPABASE_URL, SUPABASE_KEY, SUPABASE_DB_URL, RESPALDO_CLAVE, RESPALDO_SAS_URL</td></tr>
+        </tbody>
+      </table></div>
+      <h3 style="margin-top:18px">Pruebas que corren antes de publicar</h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Archivo</th><th>Controles</th><th>Qué prueba</th></tr></thead>
+        <tbody>
+          <tr><td>prueba_calculos.py</td><td>793</td><td>Tablas contra las fuentes, percentiles, índices, edad</td></tr>
+          <tr><td>prueba_validaciones.py</td><td>32</td><td>Qué frena y qué pide confirmar</td></tr>
+          <tr><td>prueba_carga.py</td><td>25</td><td>Cargar, confirmar, corregir, borrar, PDF y Excel</td></tr>
+          <tr><td>prueba_ingreso.py</td><td>19</td><td>Ingreso, código, demo, token, cambio de contraseña</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+</section>
+
+<section class="band sec">
+  <div class="wrap two">
+    <div>
+      <h2>Lo que falta</h2>
+      <ul>
+        <li>Base firme: Supabase Pro (USD 25 por mes, respaldo diario) y una prueba de restaurar un respaldo.</li>
+        <li>Legal: consentimiento del paciente, inscripción de la base en la AAIP y aviso de herramienta de apoyo.</li>
+        <li>Informe PDF con conclusión, firma y matrícula.</li>
+        <li>Dirección propia y alerta si la app se cae.</li>
+        <li>Apagar Streamlit Cloud y pasar los repos a privados.</li>
+        <li>Para otros profesionales: alta de usuarios desde la app y «Más» visible sin paciente cargado.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Más documentación</h2>
+      <ul>
+        <li><code>CLAUDE.md</code> del repo: el detalle técnico y las lecciones de cada etapa.</li>
+        <li><code>despliegue/supabase_usuarios.sql</code>: usuarios, reglas de acceso y vuelta atrás.</li>
+        <li><code>despliegue/azure_crear.sh</code>: cómo se creó todo en Azure.</li>
+        <li><code>docs/proyectos.md</code> del repo de la plataforma: la ficha del proyecto con el historial de decisiones.</li>
+      </ul>
+      <p class="foot">Actualizado el 09/12/2026. Sin datos de pacientes ni claves.</p>
+    </div>
+  </div>
+</section>
+</body>
+</html>

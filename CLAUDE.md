@@ -18,6 +18,7 @@ IMC, cintura y cadera, InBody, medicación, informes PDF y Excel, modo demo (`de
 | `informes.py` | PDF del paciente, Excel general con hoja Resumen, informe integrado |
 | `componentes.py` | Piezas de pantalla: `puede_guardar`, ✏️ corregir, 🗑 con confirmación, tarjetas |
 | `calculos.py` / `validaciones.py` | Cálculos clínicos y controles al cargar (sin Streamlit) |
+| `docs/mapa.html` | Mapa y documentación de la app (abrir en el navegador; copia del artifact https://claude.ai/artifact/K6QtcvTbpKoGQVT7YqPLoJ). Actualizarlo cuando cambie la arquitectura |
 - **Regla**: el cliente de Supabase con el token de quien entró se toma con `cliente()` (va por hilo). Nunca una variable
   global en un módulo importado: los módulos se comparten entre todas las sesiones y mezclaría usuarios.
 

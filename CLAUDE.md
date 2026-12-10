@@ -38,6 +38,9 @@ IMC, cintura y cadera, InBody, medicación, informes PDF y Excel, modo demo (`de
 - **Ícono del iPhone** (09/12/2026): Safari usa `apple-touch-icon`, que Streamlit no pone; `despliegue/icono_iphone.py` lo agrega al
   `index.html` de Streamlit al armar la imagen y el archivo sale de `static/` (`--server.enableStaticServing`). La publicación
   controla que esté. Quien ya lo agregó a la pantalla de inicio tiene que borrarlo y agregarlo de nuevo.
+- **Android** (10/12/2026): sin manifiesto, Chrome abre el acceso directo con el título y la dirección arriba. `static/manifest.json`
+  (display standalone, íconos de 192 y 512) lo enlaza el mismo `despliegue/icono_iphone.py`; Chrome ofrece «Instalar app» y abre
+  a pantalla completa. Quien tenía el acceso directo viejo lo borra e instala de nuevo desde el menú ⋮ de Chrome.
 - Las claves se leen con `secreto()` en `app.py`: variable de entorno (Azure) o `.streamlit/secrets.toml` (Streamlit Cloud).
 - Etapas siguientes: ingreso por usuario, controles al cargar, corrección de datos, mejoras visuales (ver la ficha en
   `docs/proyectos.md` de `armd-plataforma`).

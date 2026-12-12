@@ -86,6 +86,13 @@ control(hay(at4.markdown, "Paciente Prueba") and not hay(at4.markdown, "Activá 
         "sin código: correo y contraseña y adentro")
 control(acciones() == ["Ingresó", "Abrió la ficha"], f"registro sin código: {acciones()}")
 
+# --- Correo con espacios y mayúsculas (el teclado del celular los mete) ---
+os.environ["CODIGO_CELULAR"] = "0"; ESTADO["factor_verificado"] = False; ESTADO["insertados"].clear()
+at_esp = AppTest.from_file(str(APP), default_timeout=90).run()
+entrar(at_esp, " Profesional@Ejemplo. com ", "clave-buena")
+control(hay(at_esp.markdown, "Paciente Prueba") and not at_esp.exception,
+        "correo con espacios y mayúsculas: entra igual")
+
 # --- Error que no es la contraseña: muestra la causa ---
 at5 = AppTest.from_file(str(APP), default_timeout=90).run()
 entrar(at5, "otro@ejemplo.com", "clave-rota")

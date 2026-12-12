@@ -75,6 +75,11 @@ def _limpiar_fallos(origen):
         reg["por_origen"].pop(origen, None)
 
 
+def _normalizar_correo(correo):
+    """Correo listo para Supabase: sin espacios (ni en el medio: el teclado del celular los mete) y en minusculas."""
+    return "".join((correo or "").split()).lower()
+
+
 def _clave_correcta(ingresada, esperada):
     return bool(esperada) and hmac.compare_digest(str(ingresada).encode(), str(esperada).encode())
 
@@ -198,7 +203,7 @@ def _ingreso_usuarios(centro, origen):
                 return
             try:
                 cli = _nuevo_cliente()
-                cli.auth.sign_in_with_password({"email": correo.strip(), "password": clave})
+                cli.auth.sign_in_with_password({"email": _normalizar_correo(correo), "password": clave})
             except Exception as e:
                 texto = str(e).lower()
                 if "invalid login credentials" not in texto and "invalid_credentials" not in texto:
